@@ -25,7 +25,11 @@ jobs:
           cache-disabled: true
       - name: Preparar Android SDK
         run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37" "build-tools;36.0.0"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;36.0.0"
+          ls -1 "$ANDROID_HOME/platforms/"
+          if [ ! -e "$ANDROID_HOME/platforms/android-37" ] && [ -f "$ANDROID_HOME/platforms/android-37.0/android.jar" ]; then
+            ln -s android-37.0 "$ANDROID_HOME/platforms/android-37"
+          fi
       - name: Compilar APK y ejecutar Robolectric
         run: gradle --no-daemon --console=plain --continue :app:assembleDebug :app:testDebugUnitTest
       - name: Verificar APK de depuración y versión
@@ -41,7 +45,7 @@ jobs:
           grep -F "package: name='com.retroxml.manager.generic' versionCode='20' versionName='1.19'" dist/badging.txt
           (cd dist && sha256sum *.apk | tee SHA256SUMS.txt)
       - name: Comprobar las tres regresiones y resumir todas las pruebas
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && hashFiles('app/build/test-results/testDebugUnitTest/TEST-*.xml') != '' }}
         run: |
           python3 - <<'PY'
           import glob, os, xml.etree.ElementTree as ET
