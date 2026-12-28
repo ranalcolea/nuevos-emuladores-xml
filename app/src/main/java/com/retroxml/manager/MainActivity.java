@@ -77,7 +77,7 @@ public class MainActivity extends Activity {
         root.setOnApplyWindowInsetsListener((v,in)->{v.setPadding(0,in.getSystemWindowInsetTop(),0,in.getSystemWindowInsetBottom());return in;});
         LinearLayout banner=new LinearLayout(this);banner.setGravity(Gravity.CENTER_VERTICAL);banner.setPadding(dp(16),dp(12),dp(16),dp(12));banner.setBackground(box(0xff171831,0,0));root.addView(banner,new LinearLayout.LayoutParams(-1,-2));
         ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.esde_logo);logo.setContentDescription("Logo ES-DE");banner.addView(logo,new LinearLayout.LayoutParams(dp(54),dp(54)));
-        LinearLayout title=new LinearLayout(this);title.setOrientation(1);title.setPadding(dp(12),0,0,0);title.addView(text("RETRO XML",24,PINK,true));title.addView(text("ES-DE · 1.2",12,TEAL,true));banner.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        LinearLayout title=new LinearLayout(this);title.setOrientation(1);title.setPadding(dp(12),0,0,0);title.addView(text("RETRO XML",24,PINK,true));title.addView(text("ES-DE · 1.3",12,TEAL,true));banner.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         bar=new LinearLayout(this);bar.setPadding(dp(7),dp(7),dp(7),dp(7));
         for(String p:new String[]{"Inicio","Detectar","Editar","Copias"}){TextView b=text(p.equals("Detectar")?"Emuladores":p,12,p.equals(page)?TEAL:MUTED,true);b.setGravity(Gravity.CENTER);b.setMinHeight(dp(45));b.setBackground(box(p.equals(page)?0xff24354b:CARD,p.equals(page)?TEAL:0xff35405e,7));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(45),1);lp.setMargins(dp(2),0,dp(2),0);bar.addView(b,lp);b.setOnClickListener(v->navigate(p));}
         root.addView(bar,new LinearLayout.LayoutParams(-1,-2));scroll=new ScrollView(this);scroll.setFillViewport(true);body=new LinearLayout(this);body.setOrientation(1);body.setPadding(dp(15),dp(10),dp(15),dp(24));scroll.addView(body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));setContentView(root);root.requestApplyInsets();
@@ -135,11 +135,11 @@ public class MainActivity extends Activity {
         heading("Emuladores instalados","Toca un emulador para ver su actividad y añadirlo a ES-DE.");
         EditText query=field(body,"Buscar cualquier aplicación","",false);
         LinearLayout results=new LinearLayout(this);results.setOrientation(1);
-        List<Detector.App> inventory=new ArrayList<>();int[] page={0};
+        List<Detector.App> inventory=new ArrayList<>();int[] page={0};String[] diagnostic={"Pendiente de terminar la búsqueda."};
         Runnable draw=()->{
             results.removeAllViews();String term=query.getText().toString().trim().toLowerCase(Locale.ROOT);
             List<Detector.App> shown=new ArrayList<>();int suggested=0;
-            for(Detector.App app:inventory){if(app.suggested)suggested++;if((app.label+" "+app.info.packageName).toLowerCase(Locale.ROOT).contains(term))shown.add(app);}
+            for(Detector.App app:inventory){if(app.suggested)suggested++;if(app.matches(term))shown.add(app);}
             int count=shown.size(),pages=Math.max(1,(count+29)/30);page[0]=Math.max(0,Math.min(page[0],pages-1));
             results.addView(text(suggested+" posibles emuladores · "+inventory.size()+" apps visibles",14,TEAL,true));
             if(count==0){results.addView(text(inventory.isEmpty()?"Android aún no ha devuelto aplicaciones. Pulsa Actualizar lista.":"No hay coincidencias para esta búsqueda.",14,GOLD,false));return;}
@@ -153,7 +153,7 @@ public class MainActivity extends Activity {
                 ImageView icon=new ImageView(this);try{icon.setImageDrawable(getPackageManager().getApplicationIcon(app.info));}catch(Exception ignored){}
                 row.addView(icon,new LinearLayout.LayoutParams(dp(42),dp(42)));LinearLayout labels=new LinearLayout(this);labels.setOrientation(1);labels.setPadding(dp(10),0,0,0);
                 labels.addView(text(app.label,16,app.suggested?TEAL:TEXT,true));labels.addView(text(app.info.packageName,11,MUTED,false));
-                labels.addView(text(app.known?"En el catálogo":app.suggested?"Posible emulador":"Examinar aplicación",11,MUTED,false));row.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
+                labels.addView(text(app.evidence,11,MUTED,false));row.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
                 row.setBackground(box(CARD,0xff35405e,8));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(6);results.addView(row,lp);row.setOnClickListener(v->inspect(app));
             }
         };
@@ -162,7 +162,7 @@ public class MainActivity extends Activity {
         Button prev=new Button(this),next=new Button(this);
         for(Button b:new Button[]{prev,next}){b.setAllCaps(false);b.setTextColor(TEXT);b.setBackground(box(CARD,0xff35405e,8));pager.addView(b,new LinearLayout.LayoutParams(0,dp(45),1));}
         prev.setText("Anterior");next.setText("Siguiente");
-        Runnable redraw=()->{draw.run();String term=query.getText().toString().trim().toLowerCase(Locale.ROOT);int n=0;for(Detector.App app:inventory)if((app.label+" "+app.info.packageName).toLowerCase(Locale.ROOT).contains(term))n++;prev.setEnabled(page[0]>0);next.setEnabled((page[0]+1)*30<n);pager.setVisibility(n>30?View.VISIBLE:View.GONE);};
+        Runnable redraw=()->{draw.run();String term=query.getText().toString().trim().toLowerCase(Locale.ROOT);int n=0;for(Detector.App app:inventory)if(app.matches(term))n++;prev.setEnabled(page[0]>0);next.setEnabled((page[0]+1)*30<n);pager.setVisibility(n>30?View.VISIBLE:View.GONE);};
         prev.setOnClickListener(v->{page[0]--;redraw.run();});next.setOnClickListener(v->{page[0]++;redraw.run();scroll.smoothScrollTo(0,0);});
         query.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence t,int st,int c,int a){}public void onTextChanged(CharSequence t,int st,int before,int count){page[0]=0;redraw.run();}public void afterTextChanged(android.text.Editable e){}});
         boolean[] scanning={false};int[] scanId={0};LinearLayout screen=body;
@@ -170,13 +170,14 @@ public class MainActivity extends Activity {
             if(scanning[0])return;scanning[0]=true;int id=++scanId[0];Config snapshot=work;
             results.removeAllViews();results.addView(text("Buscando aplicaciones instaladas…",14,TEAL,true));
             worker.execute(()->{
-                try{List<Detector.App> apps=detector.apps(snapshot,true,"");runOnUiThread(()->{
+                try{Detector.Scan scanResult=detector.scan(snapshot,true,"");runOnUiThread(()->{
                     scanning[0]=false;if(isFinishing()||body!=screen||id!=scanId[0])return;
-                    inventory.clear();inventory.addAll(apps);page[0]=0;redraw.run();
+                    inventory.clear();inventory.addAll(scanResult.apps);diagnostic[0]=scanResult.diagnostics;page[0]=0;redraw.run();
                 });}catch(Exception e){runOnUiThread(()->{scanning[0]=false;if(!isFinishing()&&body==screen){redraw.run();error(e);}});}
             });
         };
-        button(body,"Actualizar lista",TEAL,scan);body.addView(pager);body.addView(results);scan.run();
+        button(body,"Actualizar lista",TEAL,scan);
+        TextView details=text("Ver diagnóstico",13,MUTED,false);details.setPadding(dp(6),dp(10),dp(6),dp(10));details.setOnClickListener(v->info("Diagnóstico de detección",diagnostic[0]+"\n\nSolo se pueden consultar las aplicaciones que Android muestra a este perfil."));body.addView(details);body.addView(pager);body.addView(results);scan.run();
     }
     private void inspect(Detector.App a){
         currentApp=a;testState="Pendiente · actividad candidata";

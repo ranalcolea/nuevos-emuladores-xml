@@ -1,0 +1,235 @@
+Ali.Xanite	Ali.Xanite.LauncherActivity	Xenra (Gold)	Daijisho
+Ali.Xanite.green	Ali.Xanite.LauncherActivity	Xenra (Green)	Daijisho
+aenu.aps3e	aenu.aps3e.EmulatorActivity	aPS3e / aPS3e (Folder Style)	Daijisho,Papaya
+aenu.ax360e	aenu.ax360e.EmulatorActivity	aX360e / ax360e	Daijisho,Papaya
+aenu.ax360e.free	aenu.ax360e.EmulatorActivity	aX360e (Free) / ax360e (Free)	Daijisho,Papaya
+app.gamenative	app.gamenative.MainActivity	GameNative (GOG) / GameNative (Epic) / GameNative (Steam)	Daijisho,Papaya
+banner.hub	com.xj.landscape.launcher.ui.gamedetail.GameDetailActivity	BannerHub - Local game / BannerHub - Steam game / BannerHub (Normal - Local Games)	Daijisho,Papaya
+banner.hub.lite	com.xj.landscape.launcher.ui.gamedetail.GameDetailActivity	BannerHub Lite - Local game / BannerHub Lite - Steam game / BannerHub Lite (Normal - Local Games)	Daijisho,Papaya
+be.codedreams.pixl8	be.codedreams.pixl8.MainActivity	Pixl8	Daijisho
+com.PceEmu	com.imagine.BaseActivity	PCE.emu / com.PceEmu	Daijisho,Papaya
+com.amigan.droidarcadia	com.amigan.droidarcadia.MainActivity	DroidArcadia	Daijisho
+com.androidemu.atari	com.androidemu.atari.EmulatorActivity	com.androidemu.atari	Daijisho
+com.androidemu.gens	com.androidemu.gens.EmulatorActivity	com.androidemu.gens	Daijisho
+com.androidemu.gg	com.androidemu.gg.EmulatorActivity	com.androidemu.gg	Daijisho
+com.androidemu.nes	com.androidemu.nes.EmulatorActivity	com.androidemu.nes	Daijisho
+com.andromeda.androbench2	org.suyu.suyu_emu.activities.EmulationActivity	NYUSHU	GlazedBelmont
+com.antutu.ABenchMark	com.xj.landscape.launcher.ui.gamedetail.GameDetailActivity	GameHub Lite (Local Games - Antutu)	Daijisho
+com.antutu.ABenchMark	dev.lemon.lemon_emu.activities.EmulationActivity	LEMON	GlazedBelmont
+com.antutu.ABenchMark	org.citra.emu.ui.EmulationActivity	org.citra.emu - antutu / org.citra.emu - storage access antutu	Daijisho
+com.antutu.ABenchMark	org.citron.citron_emu.activities.EmulationActivity	CITRON	GlazedBelmont
+com.antutu.ABenchMark	org.sumi.sumi_emu.activities.EmulationActivity	SUMI	GlazedBelmont
+com.antutu.ABenchMark	org.uzuy.uzuy_emu.activities.EmulationActivity	UZUY	GlazedBelmont
+com.antutu.ABenchMark.ea	org.uzuy.uzuy_emu.activities.EmulationActivity	UZUY	GlazedBelmont
+com.antutu.benchmark.full		nyushu	Referencia de variantes
+com.antutu.benchmark.full	com.droiddeck.launcher.MainActivity	DROIDDECK	GlazedBelmont
+com.antutu.benchmark.full	org.suyu.suyu_emu.activities.EmulationActivity	nyushu	Referencia de variantes
+com.armsx.flasharm	com.armsx.flashpoint.LinkActivit	ARMFlash	Daijisho
+com.armsx2	com.armsx2.Main	ARMSX2 (Refresh) / ARMSX2 (Refresh/GitHub)	Daijisho,Papaya
+com.armsx3	com.armsx2.Main	ARMSX3 / ARMSX3 (Title ID) / ARMSX3 (Folder Style)	Daijisho,GlazedBelmont,Papaya
+com.armsx3.play	com.armsx2.Main	ARMSX3 / ARMSX3 (Google Play)	GlazedBelmont,Papaya
+com.cmodded.winlator	com.winlator.XServerDisplayActivity	Winlator CMod Proot	Daijisho
+com.droiddeck.launcher	com.droiddeck.launcher.MainActivity	DROIDDECK / DroidDeck	GlazedBelmont,Papaya
+com.dsemu.drastic	com.dsemu.drastic.DraSticActivity	DraStic / Drastic	Daijisho,Papaya
+com.emulator.fpse	com.emulator.fpse.Main	FPse	Daijisho
+com.emulator.fpse64	com.emulator.fpse64.Main	FPse64	Daijisho
+com.epsxe.ePSXe	com.epsxe.ePSXe.ePSXe	ePSXe	Daijisho,Papaya
+com.explusalpha.A2600Emu	com.imagine.BaseActivity	2600.emu / com.explusalpha.A2600Emu	Daijisho,Papaya
+com.explusalpha.C64Emu	com.imagine.BaseActivity	C64.emu / com.explusalpha.C64Emu	Daijisho,Papaya
+com.explusalpha.GbaEmu	com.imagine.BaseActivity	GBA.emu / com.explusalpha.GbaEmu	Daijisho,Papaya
+com.explusalpha.GbcEmu	com.imagine.BaseActivity	GBC.emu / com.explusalpha.GbcEmu	Daijisho,Papaya
+com.explusalpha.LynxEmu	com.imagine.BaseActivity	Lynx.emu / com.explusalpha.LynxEmu	Daijisho,Papaya
+com.explusalpha.MdEmu	com.imagine.BaseActivity	MD.emu / com.explusalpha.MdEmu	Daijisho,Papaya
+com.explusalpha.MsxEmu	com.imagine.BaseActivity	MSX.emu / com.explusalpha.MsxEmu	Daijisho,Papaya
+com.explusalpha.NeoEmu	com.imagine.BaseActivity	NEO.EMU / NEO.emu	Daijisho,Papaya
+com.explusalpha.NesEmu	com.imagine.BaseActivity	NES.emu / com.explusalpha.NesEmu	Daijisho,Papaya
+com.explusalpha.NgpEmu	com.imagine.BaseActivity	NGP.EMU / NGP.emu	Daijisho,Papaya
+com.explusalpha.SaturnEmu	com.imagine.BaseActivity	Saturn.EMU / Saturn.emu	Daijisho,Papaya
+com.explusalpha.Snes9xPlus	com.imagine.BaseActivity	SNES9x EX+ / com.explusalpha.Snes9xPlus	Daijisho,Papaya
+com.explusalpha.SwanEmu	com.imagine.BaseActivity	Swan.emu / com.explusalpha.SwanEmu	Daijisho,Papaya
+com.explusalpha.neoemu	com.imagine.BaseActivity	NEO.EMU	Daijisho
+com.fastemulator.gba		My Boy!	Papaya
+com.fastemulator.gba	com.fastemulator.gba.EmulatorActivity	com.fastemulator.gba	Daijisho
+com.fastemulator.gbafree	com.fastemulator.gba.EmulatorActivity	com.fastemulator.gbafree	Daijisho
+com.fastemulator.gbc	com.fastemulator.gbc.EmulatorActivity	My OldBoy! / com.fastemulator.gbc	Daijisho,Papaya
+com.fastemulator.gbcfree	com.fastemulator.gbcfree.EmulatorActivity	com.fastemulator.gbcfree	Daijisho
+com.flycast.emulator	com.flycast.emulator.MainActivity	Flycast / Flycast (dev build) / com.flycast.emulator	Daijisho,Papaya
+com.fms.mg	com.fms.emulib.MainActivity	MasterGear	Daijisho
+com.fms.mg	com.fms.emulib.TVActivity	MasterGear	Papaya
+com.futuremark.dmandroid.application	org.yuzu.yuzu_emu.activities.EmulationActivity	nyushu	Referencia de variantes
+com.github.eka2l1	com.github.eka2l1.emu.EmulatorActivity	eka2l1	Daijisho
+com.github.stenzek.duckstation	com.github.stenzek.duckstation.EmulationActivity	DuckStation / Duckstation / Duckstation (Legacy)	Daijisho,Papaya
+com.hollycast.emu	com.hollycast.emulator.MainActivity	Hollycast	Daijisho
+com.hydra.noods	com.hydra.noods.FileBrowser	NooDS	Daijisho
+com.issess.flashplayer	com.issess.flashplayer.player.FlashPlayerActivity	SWF Player	Daijisho,Papaya
+com.issess.flashplayerpro	com.issess.flashplayer.player.FlashPlayerActivity	SWF Player Pro	Daijisho,Papaya
+com.izzy2lost.super3	com.izzy2lost.super3.MainActivity	Super3	Daijisho
+com.izzy2lost.x1box	com.izzy2lost.x1box.LauncherActivity	X1 Box	Daijisho,Papaya
+com.joeyos.dolphinemu	org.dolphinemu.dolphinemu.ui.main.MainActivity	DOLPHINCS / DolphinCS	Daijisho,GlazedBelmont
+com.joeysretro.joey64	com.joeysretro.joey64.MainActivity	Joey64	Daijisho
+com.karin.idTech4Amm	com.n0n3m4.q3e.Q3EMain	idTech4A++	Daijisho
+com.limelight	com.limelight.ShortcutTrampoline	moonlight	Daijisho
+com.limelight.noir	com.limelight.ShortcutTrampoline	artemis	Daijisho
+com.ludashi.aibench	com.xj.landscape.launcher.ui.gamedetail.GameDetailActivity	GameHub Lite (Local Games - Ludashi)	Daijisho
+com.ludashi.benchmark	com.droiddeck.launcher.MainActivity	DROIDDECK	GlazedBelmont
+com.ludashi.benchmark	com.winlator.cmod.XServerDisplayActivity	Winlator Ludashi	Papaya
+com.miHoYo.Yuanshen		Eden (Optimized)	Papaya
+com.miHoYo.Yuanshen	org.citron.citron_emu.activities.EmulationActivity	CITRON	GlazedBelmont
+com.miHoYo.Yuanshen	org.yuzu.yuzu_emu.activities.EmulationActivity	eden (Optimized)	Daijisho
+com.micewine.emu	com.micewine.emu.activities.MainActivity	MiceWine	Daijisho
+com.nanodata.armsx	com.armsx2.Main	ARMSX1	Daijisho,Papaya
+com.omnidroid	com.omnidroid.app.shared.game.ExternalGameLauncherActivity	Omnidroid	Daijisho
+com.panda3ds.pandroid	com.panda3ds.pandroid.app.GameActivity	Panda3DS	Papaya
+com.pixelrespawn.linkboy	com.pixelrespawn.linkboy.EmulatorActivity	Linkboy	Daijisho,Papaya
+com.pizzaemulators.pbds	com.pizzaemulators.pbds.MainActivity	Pizza Boy Double Slice	Daijisho,Papaya
+com.pokedaisy.app	com.pokedaisy.app.LaunchActivity	PokeDaisy	Papaya
+com.reicast.emulator	com.reicast.emulator.MainActivity	Reicast / com.reicast.emulator	Daijisho
+com.retroarch	com.retroarch.browser.retroactivity.RetroActivityFuture	RetroArch - 81 / RetroArch - b2 / RetroArch - gw	Daijisho,Papaya
+com.retroarch.aarch64	com.retroarch.browser.retroactivity.RetroActivityFuture	RetroArch 64 - 81 / RetroArch 64 - b2 / RetroArch 64 - gw	Daijisho,Papaya
+com.retroarch.ra32	com.retroarch.browser.retroactivity.RetroActivityFuture	RetroArch 32 - 81 / RetroArch 32 - b2 / RetroArch 32 - gw	Daijisho,Papaya
+com.rfandango.haku_x	com.rfandango.haku_x.LauncherActivity	hakuX	Daijisho,Papaya
+com.rfandango.haku_x.themes	com.rfandango.haku_x.LauncherActivity	hakuX Advanced	Daijisho
+com.sa_moo_rai.picpic	com.sa_moo_rai.picpic.MainActivity	PicPic	Daijisho,Papaya
+com.sbro.emucorea	com.sbro.emucorea.MainActivity	EmuCoreA	Daijisho
+com.sbro.emucorec	com.sbro.emucorec.core.ps3.Emulator	EmuCoreC / EmuCoreC (Title ID)	Daijisho
+com.sbro.emucoreh	com.sbro.emucoreh.MainActivity	EmuCoreH	Daijisho
+com.sbro.emucorer	com.sbro.emucorer.MainActivity	EmuCoreR	Daijisho
+com.sbro.emucorev	com.sbro.emucorev.core.vita.Emulator	EmuCoreV	Daijisho,Papaya
+com.sbro.emucorex	com.sbro.emucorex.MainActivity	EmuCoreX	Daijisho,Papaya
+com.seedlessds.app	com.seedlessds.app.LaunchGame	SeedlessDS	Daijisho
+com.seleuco.mame4d2024	com.seleuco.mame4droid.MAME4droid	MAME4droid Current / com.seleuco.mame4droid 2024	Daijisho,Papaya
+com.seleuco.mame4droid	com.seleuco.mame4droid.MAME4droid	MAME4droid / com.seleuco.mame4droid	Daijisho,Papaya
+com.simongellis.vvb	com.simongellis.vvb.MainActivity	vvs / Virtual Virtual Boy	Daijisho,Papaya
+com.sky.SkyEmu	com.sky.SkyEmu.EnhancedNativeActivity	SkyEmu	Daijisho,Papaya
+com.studio08.xbgamestream	com.studio08.xbgamestream.PWAMainMenuActivity	XBPLAY	GlazedBelmont
+com.sumi.SumiEmulator	org.sumi.sumi_emu.activities.EmulationActivity	SUMI	GlazedBelmont
+com.tencent.ig	com.droiddeck.launcher.MainActivity	DROIDDECK	GlazedBelmont
+com.tencent.ig	com.xj.landscape.launcher.ui.gamedetail.GameDetailActivity	GameHub Lite (Local Games - PUBG)	Daijisho
+com.winlator	com.winlator.XServerDisplayActivity	Winlator / Winlator Cmod (Old)	Daijisho,Papaya
+com.winlator.cmod	com.winlator.cmod.XServerDisplayActivity	Winlator CMod / Winlator Cmod	Daijisho,Papaya
+com.winlator.vanilla	com.winlator.cmod.XServerDisplayActivity	Winlator Vanilla	Papaya
+com.zsnes.superzsnes	com.unity3d.player.UnityPlayerActivity	SuperZSNES	Daijisho
+come.nanodata.armsx2	com.armsx2.Main	ARMSX2 / ARMSX2 (Google Play)	Daijisho,Papaya
+come.nanodata.armsx2.debug	kr.co.iefriends.pcsx2.activities.MainActivity	ARMSX2 (Nightly)	Daijisho,Papaya
+dev.eden.eden_emulator		Eden	Papaya
+dev.eden.eden_emulator	org.yuzu.yuzu_emu.activities.EmulationActivity	eden	Daijisho
+dev.eden.eden_emulator.nightly	org.yuzu.yuzu_emu.activities.EmulationActivity	eden (Nightly New)	Daijisho
+dev.eden.eden_nightly		Eden (Nightly)	Papaya
+dev.eden.eden_nightly	org.yuzu.yuzu_emu.activities.EmulationActivity	eden (Nightly)	Daijisho
+dev.igawa6.edenduo	org.yuzu.yuzu_emu.activities.EmulationActivity	EDENDUO / eden duo	Daijisho,GlazedBelmont
+dev.igawa6.edenduo.dev	org.yuzu.yuzu_emu.activities.EmulationActivity	eden duo (dev)	Daijisho
+dev.legacy.eden_emulator		Eden (Legacy)	Papaya
+dev.legacy.eden_emulator	org.yuzu.yuzu_emu.activities.EmulationActivity	eden (Legacy)	Daijisho
+dev.legacy.eden_emulator.nightly	org.yuzu.yuzu_emu.activities.EmulationActivity	Eden Legacy Nightly	Referencia de variantes
+dev.lemon.lemon_emulator	dev.lemon.lemon_emu.activities.EmulationActivity	LEMON / lemon	Daijisho,GlazedBelmont
+dev.lemon.lemon_emulator.lite	dev.lemon.lemon_emu.activities.EmulationActivity	LEMON / lemon (lite)	Daijisho,GlazedBelmont
+dev.nxnative.android.peanuts		Peanuts Native	Papaya
+dev.nxnative.android.peanuts	dev.nxnative.android.peanuts.Launch	Peanuts Native	Daijisho
+dev.suyu.suyu_emu	dev.suyu.suyu_emu.activities.EmulationActivity	SUYU	GlazedBelmont
+dev.suyu.suyu_emu.relWithDebInfo	dev.suyu.suyu_emu.activities.EmulationActivity	SUYU / Suyu	Daijisho,GlazedBelmont
+emu.x360.mobile	emu.x360.mobile.X360MobileGameLaunchActivity	X360MOBILE / X360 Mobile / X360 Mobile (Old)	Daijisho,GlazedBelmont,Papaya
+emu.x360mobile.com	emu.x360mobile.com.MainActivity	X360 Mobile (Launch URL)	Daijisho
+emuready.nyushu.ABenchMark	org.yuzu.yuzu_emu.activities.EmulationActivity	nyushu	Referencia de variantes
+gamehub.lite	com.xj.landscape.launcher.ui.gamedetail.GameDetailActivity	GameHub Lite - Local game / GameHub Lite - Steam game / GameHub Lite (Local Games)	Daijisho,Papaya
+info.cemu.cemu		Cemu	Papaya
+info.cemu.cemu	info.cemu.cemu.emulation.EmulationActivity	CEMU	Daijisho
+info.cemu.cemu.debug	info.cemu.cemu.emulation.EmulationActivity	CEMU-FORK	GlazedBelmont
+info.cemu.cemu.watermelonu	info.cemu.cemu.emulation.EmulationActivity	WatermelonU	Daijisho
+info.cemu.cemuplus	info.cemu.cemu.emulation.EmulationActivity	CEMU Plus	Daijisho
+io.github.azaharplus.android		+AzaharPlus+	Papaya
+io.github.azaharplus.android	org.citra.citra_emu.activities.EmulationActivity	azahar plus	Daijisho
+io.github.borked3ds.android	io.github.borked3ds.android.activities.EmulationActivity	BORKED3DS / Borked 3DS	Daijisho,GlazedBelmont
+io.github.gopher64.gopher64	io.github.gopher64.gopher64.SlintActivity	GOPHER64 / gopher64	Daijisho,GlazedBelmont
+io.github.lime3ds.android		Azahar	Papaya
+io.github.lime3ds.android	io.github.lime3ds.android.activities.EmulationActivity	Lime 3DS	Daijisho
+io.github.lime3ds.android	org.citra.citra_emu.activities.EmulationActivity	azahar	Daijisho
+io.github.mandarine3ds.mandarine		Mandarine	Papaya
+io.github.mandarine3ds.mandarine	io.github.mandarine3ds.mandarine.activities.EmulationActivity	Mandarine	Daijisho
+io.github.pruefsumme.widemelon	me.magnum.melonds.ui.emulator.EmulatorActivity	WideMelon android	Daijisho
+io.github.rfandango.azahar	org.citra.citra_emu.activities.EmulationActivity	Azahar RF	Daijisho
+io.github.wannamingo.boxforever	com.rfandango.haku_x.LauncherActivity	BoxForever	Daijisho
+io.navivani.swiff	io.navivani.swiff.MainActivity	Swiff	Daijisho,Papaya
+io.recompiled.redream	io.recompiled.redream.MainActivity	Redream / redream / io.recompiled.redream	Daijisho,Papaya
+io.wip.pico8	com.godot.game.GodotAppLauncher	PICO-8 Android	Daijisho,Papaya
+it.dbtecno.pizzaboy	it.dbtecno.pizzaboy.MainActivity	Pizza Boy C Basic	Daijisho,Papaya
+it.dbtecno.pizzaboygba	it.dbtecno.pizzaboygba.MainActivity	Pizza Boy A Basic / Pizza Boy GBA Basic	Daijisho,Papaya
+it.dbtecno.pizzaboygbapro	it.dbtecno.pizzaboygbapro.MainActivity	Pizza Boy A Pro	Daijisho,Papaya
+it.dbtecno.pizzaboypro	it.dbtecno.pizzaboypro.MainActivity	Pizza Boy C Pro	Daijisho,Papaya
+it.dbtecno.pizzaboyscbasic	it.dbtecno.pizzaboyscbasic.MainActivity	Pizza Boy SC Basic Emulator	Papaya
+it.dbtecno.pizzaboyscpro	it.dbtecno.pizzaboyscpro.MainActivity	Pizza Boy SC Pro / Pizza Boy SC Pro Genesis Emu	Daijisho,Papaya
+me.dt2dev.infinity	me.dt2dev.infinity.SchemeActivity	Infinity P8 Player	Daijisho
+me.magnum.melonds	me.magnum.melonds.ui.emulator.EmulatorActivity	MelonDS / melonDS	Daijisho,Papaya
+me.magnum.melonds.dev	me.magnum.melonds.ui.emulator.EmulatorActivity	MelonDS Dev (Dual Screen Fork)	Daijisho
+me.magnum.melonds.nightly	me.magnum.melonds.ui.emulator.EmulatorActivity	MelonDS Nightly / melonDS (Nightly)	Daijisho,Papaya
+me.magnum.melondualds	me.magnum.melonds.ui.emulator.EmulatorActivity	WatermelonDS	Daijisho,Papaya
+net.rpcs3		RPCS3	Papaya
+org.Ziunx.Ziunx_emu.ea	org.yuzu.yuzu_emu.activities.EmulationActivity	ZIUNX	GlazedBelmont
+org.azahar_emu.azahar		Azahar (Vanilla)	Papaya
+org.azahar_emu.azahar	org.citra.citra_emu.activities.EmulationActivity	azahar (vanilla)	Daijisho
+org.benjisc.android	org.kenjinx.android.MainActivity	BENJI-SC / Benji-SC	Daijisho,GlazedBelmont
+org.citra.citra_emu	org.citra.citra_emu.activities.EmulationActivity	Citra Nightly	Daijisho
+org.citra.citra_emu	org.citra.citra_emu.ui.EmulationActivity	org.citra.citra_emu	Daijisho
+org.citra.citra_emu.canary	org.citra.citra_emu.activities.EmulationActivity	Citra Canary	Daijisho
+org.citra.emu	org.citra.emu.ui.EmulationActivity	org.citra.emu	Daijisho
+org.citra.emu	org.citra.emu.ui.main.MainActivity	Citra	Papaya
+org.citron.citron_emu		Citron	Papaya
+org.citron.citron_emu	org.citron.citron_emu.activities.EmulationActivity	CITRON / Citron	Daijisho,GlazedBelmont
+org.citron.citron_emu.ea	org.citron.citron_emu.activities.EmulationActivity	CITRON	GlazedBelmont
+org.cytrus.cytrus_emu	org.cytrus.cytrus_emu.activities.EmulationActivity	CYTRUS	GlazedBelmont
+org.devmiyax.yabasanshioro2	org.uoyabause.android.Yabause	YabaSanshiro 2	Daijisho
+org.devmiyax.yabasanshioro2.pro	org.uoyabause.android.Yabause	YabaSanshiro 2 Pro	Daijisho
+org.dolphin.ishiirukadark	org.dolphinemu.dolphinemu.ui.main.MainActivity	Dolphin Ishiiruka	Daijisho
+org.dolphinemu.dolphinemu	org.dolphinemu.dolphinemu.ui.main.MainActivity	Dolphin / Dolphin (Official)	Daijisho,Papaya
+org.dolphinemu.dolphinemu	org.dolphinemu.dolphinemu.ui.main.TvMainActivity	Dolphin (Official - TV Activity) / Dolphin ((Official - TV Activity)	Daijisho
+org.dolphinemu.dolphinemu.debug	org.dolphinemu.dolphinemu.ui.main.MainActivity	Dolphin (Debug Build)	Daijisho
+org.dolphinemu.handheld	org.dolphinemu.dolphinemu.ui.main.MainActivity	Dolphin handheld	Daijisho
+org.dolphinemu.mmjr	org.dolphinemu.dolphinemu.ui.main.MainActivity	Dolphin mmjr / Dolphin MMJR2 (VBI)	Daijisho,Papaya
+org.dolphinemu.mmjr3	org.dolphinemu.dolphinemu.ui.main.MainActivity	Dolphin mmjr3	Daijisho
+org.dolphinemu.primehack	org.dolphinemu.dolphinemu.ui.main.MainActivity	DOLPHIN-PRIMEHACK / Dolphin (Primehack)	Daijisho,GlazedBelmont
+org.force9.starboard	org.force9.starboard.ui.game.GameActivity	Starboard	Daijisho
+org.gamerytb.citra.canary	org.citra.citra_emu.ui.main.MainActivity	CITRA-ENHANCED	GlazedBelmont
+org.gamerytb.lemonade.canary	org.citra.citra_emu.activities.EmulationActivity	Lemonade Alpha	Daijisho
+org.kenjinx.android	org.kenjinx.android.MainActivity	Kenji-NX	Daijisho,Papaya
+org.mm.j	org.dolphinemu.dolphinemu.ui.main.MainActivity	DOLPHIN-ENHANCED / Dolphin org.mm.j fork	Daijisho,GlazedBelmont
+org.mm.jr	org.dolphinemu.dolphinemu.ui.main.MainActivity	Dolphin org.mm.jr fork	Daijisho
+org.mupen64plusae.turnip.pwnedbygary	paulscode.android.mupen64plusae.SplashActivity	Mupen64 Plus AE Turnip	Daijisho
+org.mupen64plusae.v3.alpha	paulscode.android.mupen64plusae.SplashActivity	org.mupen64plusae.v3.alpha	Daijisho
+org.mupen64plusae.v3.fzurita		M64Plus FZ	Papaya
+org.mupen64plusae.v3.fzurita	paulscode.android.mupen64plusae.SplashActivity	org.mupen64plusae.v3.fzurita	Daijisho
+org.mupen64plusae.v3.fzurita.pro		M64Plus FZ Pro	Papaya
+org.mupen64plusae.v3.fzurita.pro	paulscode.android.mupen64plusae.SplashActivity	org.mupen64plusae.v3.fzurita.pro	Daijisho
+org.ppsspp.ppsspp	org.ppsspp.ppsspp.PpssppActivity	PPSSPP	Daijisho,Papaya
+org.ppsspp.ppssppduo	org.ppsspp.ppsspp.PpssppActivity	PPSSPP Duo	Daijisho
+org.ppsspp.ppssppgold	org.ppsspp.ppsspp.PpssppActivity	PPSSPP Gold	Daijisho,Papaya
+org.ppsspp.ppsspplegacy	org.ppsspp.ppsspp.PpssppActivity	PPSSPP Legacy	Daijisho
+org.scummvm.scummvm	org.scummvm.scummvm.SplashActivity	ScummVM / scummvm	Daijisho,Papaya
+org.scummvm.scummvm.debug	org.scummvm.scummvm.SplashActivity	scummvm debug build	Daijisho
+org.shiiion.primehack	org.dolphinemu.dolphinemu.ui.main.MainActivity	DOLPHIN-PRIMEHACK / Dolphin (Primehack - Shiiion)	Daijisho,GlazedBelmont
+org.stratoemu.strato	org.stratoemu.strato.EmulationActivity	Strato (Official)	Daijisho
+org.sudachi.sudachi_emu		Sudachi	Papaya
+org.sudachi.sudachi_emu	org.sudachi.sudachi_emu.activities.EmulationActivity	SUDACHI / Sudachi (Mainline)	Daijisho,GlazedBelmont
+org.sudachi.sudachi_emu.ea	org.sudachi.sudachi_emu.activities.EmulationActivity	SUDACHI / Sudachi (Early Access)	Daijisho,GlazedBelmont
+org.suyu.suyu_emu	org.suyu.suyu_emu.activities.EmulationActivity	SUYU	GlazedBelmont
+org.uoyabause.android	org.uoyabause.android.Yabause	YabaSanshiro	Daijisho
+org.uoyabause.android.pro	org.uoyabause.android.Yabause	YabaSanshiro Pro	Daijisho
+org.uzuy.uzuy_emu	org.uzuy.uzuy_emu.activities.EmulationActivity	UZUY	GlazedBelmont
+org.uzuy.uzuy_emu.ea	org.uzuy.uzuy_emu.activities.EmulationActivity	UZUY	GlazedBelmont
+org.uzuy.uzuy_emu.mmjr	org.uzuy.uzuy_emu.activities.EmulationActivity	UZUY	GlazedBelmont
+org.vita3k.emulator	org.vita3k.emulator.Emulator	Vita3K / vita3k	Daijisho,Papaya
+org.vita3k.emulator.ikhoeyZX	org.vita3k.emulator.Emulator	VITA3KZX / Vita3K ZX / vita3k zx	Daijisho,GlazedBelmont,Papaya
+org.vita3kplus.emulator	org.vita3k.emulator.Emulator	Vita3K+ / vita3k+ / VITA3KPLUS	Daijisho,GlazedBelmont,Papaya
+org.yuzu.yuzu_emu		Yuzu	Papaya
+org.yuzu.yuzu_emu	org.yuzu.yuzu_emu.activities.EmulationActivity	YUZU / Yuzu	Daijisho,GlazedBelmont
+org.yuzu.yuzu_emu.ea	org.yuzu.yuzu_emu.activities.EmulationActivity	YUZU-EA / Yuzu (early access)	Daijisho,GlazedBelmont
+paulscode.android.mupen64plusae	paulscode.android.mupen64plusae.MainActivity	paulscode.android.mupen64plusae	Daijisho
+rs.ruffle	rs.ruffle.PlayerActivity	Ruffle	Daijisho,Papaya
+ru.playsoftware.j2meloader	ru.playsoftware.j2meloader.MainActivity	ru.playsoftware.j2meloader	Daijisho
+ru.vastness.altmer.iratajaguar	ru.vastness.altmer.iratajaguar.MainActivity	IrataJaguar	Daijisho
+ru.woesss.j2meloader	ru.playsoftware.j2meloader.MainActivity	jl-mod	Daijisho
+skyline.emu	emu.skyline.EmulationActivity	Skyline	Daijisho
+xendroid.compose	xendroid.compose.EmulatorHostActivity	XenDroid / xendroid	Daijisho,Papaya
+xendroid.compose.fork	xendroid.compose.EmulatorHostActivity	xendroid+ / XENDROIDPLUS	Daijisho,GlazedBelmont
+xyz.aethersx2.android	xyz.aethersx2.android.EmulationActivity	Aethersx2 / AetherSX2 / NetherSX2	Daijisho,Papaya
+xyz.aethersx2.cturnip	xyz.aethersx2.android.EmulationActivity	NetherSX2 (Turnip Classic) / NetherSX2 Turnip (Classic)	Daijisho,Papaya
+xyz.aethersx2.custom	xyz.aethersx2.custom.EmulationActivity	Aethersx2 Turnip	Daijisho
+xyz.aethersx2.tturnip	xyz.aethersx2.android.EmulationActivity	NetherSX2 Turnip / NetherSX2 (Turnip)	Daijisho,Papaya
