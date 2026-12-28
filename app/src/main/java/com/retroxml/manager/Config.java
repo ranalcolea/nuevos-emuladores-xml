@@ -1,0 +1,216 @@
+package com.retroxml.manager;
+
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import java.util.regex.*;
+import javax.xml.parsers.*;
+import javax.xml.transform.*;
+import javax.xml.transform.dom.DOMSource;
+import javax.xml.transform.stream.StreamResult;
+import org.w3c.dom.*;
+import org.xml.sax.InputSource;
+
+/** Paired ES-DE documents. Never executes launch strings or external XML entities. */
+public final class Config {
+    public static final String RULES="es_find_rules.xml", SYSTEMS="es_systems.xml";
+    public static final int LIMIT=2*1024*1024;
+    private static final Pattern REF=Pattern.compile("%EMULATOR_([^%]+)%");
+    private static final Pattern BROKEN=Pattern.compile("%EMULATOR_[A-Za-z0-9_!+.-]+(?:\\s|$)");
+    public final String rules, systems;
+    public Config(String r,String s){rules=r;systems=s;}
+    public static Document parse(String xml) throws Exception {
+        if(xml.getBytes(StandardCharsets.UTF_8).length>LIMIT) throw new IOException("XML demasiado grande");
+        // Reject DOCTYPE and ENTITY proactively; secure parser features are mandatory.
+        String upper=xml.toUpperCase(Locale.ROOT);
+        if(upper.contains("<!DOCTYPE")||upper.contains("<!ENTITY"))throw new IOException("DTD o entidades externas no permitidas");
+        DocumentBuilderFactory f=DocumentBuilderFactory.newInstance();
+        f.setNamespaceAware(false);
+        feature(f,"http://apache.org/xml/features/disallow-doctype-decl",true);
+        feature(f,"http://xml.org/sax/features/external-general-entities",false);
+        feature(f,"http://xml.org/sax/features/external-parameter-entities",false);
+        f.setExpandEntityReferences(false);
+        DocumentBuilder b=f.newDocumentBuilder();
+        b.setEntityResolver((pub,sys)->{throw new org.xml.sax.SAXException("Entidad externa");});
+        return b.parse(new InputSource(new StringReader(xml.startsWith("\uFEFF")?xml.substring(1):xml)));
+    }
+    private static void feature(DocumentBuilderFactory f,String k,boolean v){try{f.setFeature(k,v);}catch(ParserConfigurationException ignored){/* preflight rejects DTDs; resolver rejects every external entity */}}
+    static List<Element> children(Element p,String tag){
+        List<Element> r=new ArrayList<>(); for(Node n=p.getFirstChild();n!=null;n=n.getNextSibling())if(n instanceof Element && (tag==null||tag.equals(n.getNodeName()))) r.add((Element)n); return r;
+    }
+    static String value(Element p,String tag){for(Element e:children(p,tag))return e.getTextContent().trim();return "";}
+    static String id(Element e){return e.getAttribute("name");}
+    static Element find(Element root,String tag,String key,boolean attr){
+        for(Element e:children(root,tag))if((attr?id(e):value(e,"name")).equals(key))return e; return null;
+    }
+    public static final class Report {
+        public final List<String> errors=new ArrayList<>(), warnings=new ArrayList<>();
+        public int emulators, systems, commands, retroSaf, retroNormal;
+        public boolean ok(){return errors.isEmpty();}
+        public String summary(){return emulators+" emuladores · "+systems+" sistemas · "+commands+" comandos\nRetroArch: "+retroNormal+" normal / "+retroSaf+" SAF";}
+        public String detail(){return summary()+"\n\n"+(errors.isEmpty()?"Sin errores estructurales.":String.join("\n",errors))+(warnings.isEmpty()?"":"\n\nAvisos:\n"+String.join("\n",warnings));}
+    }
+    public Report validate() {
+        Report r=new Report();
+        try{
+            Element rr=parse(rules).getDocumentElement(), ss=parse(systems).getDocumentElement();
+            if(!"ruleList".equals(rr.getTagName())||!"systemList".equals(ss.getTagName()))throw new IOException("Se esperaban ruleList y systemList");
+            Set<String> ids=new HashSet<>(), systemsSeen=new HashSet<>();
+            for(Element e:children(rr,"emulator")){
+                String n=id(e);
+                if(n.isEmpty()||!ids.add(n))r.errors.add("Regla vacía o duplicada: "+n);
+                r.emulators++;
+                boolean has=false;Set<String> unique=new HashSet<>();
+                for(Element rule:children(e,"rule")) if("androidpackage".equals(rule.getAttribute("type")))
+                    for(Element en:children(rule,"entry")){
+                        String v=en.getTextContent().trim(); has=true;
+                        if(!validComponent(v))r.errors.add("Paquete/actividad inválido: "+n+" · "+v);
+                        if(!unique.add(v))r.warnings.add("Entrada repetida: "+n+" · "+v);
+                    }
+                if(!has)r.warnings.add("Sin androidpackage: "+n);
+            }
+            for(Element e:children(ss,"system")){
+                String n=value(e,"name");
+                if(n.isEmpty()){r.warnings.add("Bloque de sistema vacío (conservado).");continue;}
+                r.systems++;
+                if(!systemsSeen.add(n))r.errors.add("Sistema duplicado: "+n);
+                Set<String> labels=new HashSet<>();
+                for(Element c:children(e,"command")){
+                    r.commands++; String t=c.getTextContent();
+                    if(t.trim().isEmpty())r.errors.add("Comando vacío: "+n);
+                    if(c.hasAttribute("label")&&!labels.add(c.getAttribute("label")))r.warnings.add("Etiqueta repetida: "+n+" · "+c.getAttribute("label"));
+                    if(BROKEN.matcher(t).find())r.errors.add("Variable de emulador incompleta: "+n+" · "+c.getAttribute("label"));
+                    Matcher m=REF.matcher(t);while(m.find())if(!ids.contains(m.group(1)))r.warnings.add("Regla no incluida en esta copia: "+m.group(1)+" ("+n+")");
+                    if(t.contains("%EMULATOR_RETROARCH%")){if(t.contains("%EXTRA_ROM%=%ROMSAF%"))r.retroSaf++;if(t.contains("%EXTRA_ROM%=%ROM%"))r.retroNormal++;}
+                }
+            }
+        }catch(Exception e){r.errors.add("XML no válido: "+e.getMessage());}
+        return r;
+    }
+    static String normalizeComponent(String s){int i=s.indexOf('/');if(i<0)return s;String pkg=s.substring(0,i),a=s.substring(i+1);return pkg+"/"+(a.startsWith(".")?pkg+a:a);}
+    static boolean validComponent(String s){
+        return s.matches("[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+(?:/(?:\\.)?[A-Za-z0-9_$]+(?:\\.[A-Za-z0-9_$]+)*)?");
+    }
+    static String serialize(Document d)throws Exception{
+        TransformerFactory f=TransformerFactory.newInstance(); Transformer t=f.newTransformer();
+        t.setOutputProperty(OutputKeys.ENCODING,"UTF-8");t.setOutputProperty(OutputKeys.INDENT,"no");t.setOutputProperty(OutputKeys.OMIT_XML_DECLARATION,"no");
+        StringWriter w=new StringWriter();t.transform(new DOMSource(d),new StreamResult(w));return w.toString();
+    }
+    public List<String> systemLabels()throws Exception{
+        List<String> l=new ArrayList<>();for(Element e:children(parse(systems).getDocumentElement(),"system")){
+            String n=value(e,"name");if(!n.isEmpty())l.add(n+" · "+value(e,"fullname"));
+        }return l;
+    }
+    public static String systemId(String label){int p=label.indexOf(" · ");return p<0?label:label.substring(0,p);}
+    public Map<String,List<String>> emulatorEntries()throws Exception{
+        Map<String,List<String>> m=new LinkedHashMap<>();
+        for(Element e:children(parse(rules).getDocumentElement(),"emulator")){
+            List<String> a=new ArrayList<>();
+            for(Element rule:children(e,"rule"))if("androidpackage".equals(rule.getAttribute("type")))for(Element en:children(rule,"entry"))a.add(en.getTextContent().trim());
+            m.put(id(e),a);
+        }return m;
+    }
+    public List<String> commandRows(String emulator)throws Exception{
+        List<String> result=new ArrayList<>();
+        for(Element e:children(parse(systems).getDocumentElement(),"system"))for(Element c:children(e,"command"))
+            if(c.getTextContent().contains("%EMULATOR_"+emulator+"%"))
+                result.add(value(e,"name")+" · "+c.getAttribute("label")+"\n"+c.getTextContent());
+        return result;
+    }
+    public Config add(String ruleId,String component,String system,String label,String command)throws Exception{
+        if(!ruleId.matches("[A-Za-z0-9_!+.-]{1,80}")||!validComponent(component)||!component.contains("/"))throw new IOException("Identificador o actividad no válidos");
+        if(label.trim().isEmpty()||label.length()>180||command.length()>4000||!command.startsWith("%EMULATOR_"+ruleId+"%"))throw new IOException("Etiqueta o comando no válidos");
+        Document rd=parse(rules),sd=parse(systems);Element rr=rd.getDocumentElement(),sr=sd.getDocumentElement();
+        Element sys=find(sr,"system",system,false);if(sys==null)throw new IOException("Sistema no encontrado");
+        Element em=find(rr,"emulator",ruleId,true);
+        if(em==null){em=rd.createElement("emulator");em.setAttribute("name",ruleId);rr.appendChild(em);}
+        Element rule=null;for(Element q:children(em,"rule"))if("androidpackage".equals(q.getAttribute("type"))){rule=q;break;}
+        if(rule==null){rule=rd.createElement("rule");rule.setAttribute("type","androidpackage");em.appendChild(rule);}
+        boolean found=false;for(Element e:children(rule,"entry"))if(normalizeComponent(e.getTextContent().trim()).equals(normalizeComponent(component)))found=true;
+        if(!found){Element en=rd.createElement("entry");en.setTextContent(component);rule.appendChild(en);}
+        for(Element c:children(sys,"command")){
+            if(c.getAttribute("label").equals(label)){
+                if(c.getTextContent().equals(command))return new Config(serialize(rd),systems);
+                throw new IOException("Ya existe esa etiqueta. Elige otra o edita el comando explícitamente.");
+            }
+        }
+        Element cmd=sd.createElement("command");cmd.setAttribute("label",label);cmd.setTextContent(command);
+        List<Element> cs=children(sys,"command");if(cs.isEmpty())sys.appendChild(cmd);else sys.insertBefore(cmd,cs.get(cs.size()-1).getNextSibling());
+        Config result=new Config(serialize(rd),serialize(sd));if(!result.validate().ok())throw new IOException(result.validate().detail());return result;
+    }
+    public Config profile(boolean saf)throws Exception{
+        // Preserve the exact bytes/format of all non-RetroArch commands and the rules document.
+        Pattern p=Pattern.compile("<command(?:\\s[^>]*)?>[\\s\\S]*?</command>");Matcher m=p.matcher(systems);
+        StringBuffer b=new StringBuffer();while(m.find()){
+            String t=m.group();if(t.contains("%EMULATOR_RETROARCH%"))t=saf?t.replace("%EXTRA_ROM%=%ROM%","%EXTRA_ROM%=%ROMSAF%"):t.replace("%EXTRA_ROM%=%ROMSAF%","%EXTRA_ROM%=%ROM%");
+            m.appendReplacement(b,Matcher.quoteReplacement(t));
+        }m.appendTail(b);Config out=new Config(rules,b.toString());if(!out.validate().ok())throw new IOException(out.validate().detail());return out;
+    }
+    public List<String> commandsFor(String system)throws Exception{
+        Element sys=find(parse(systems).getDocumentElement(),"system",system,false);if(sys==null)throw new IOException("Sistema no encontrado");
+        List<String> rows=new ArrayList<>();for(Element c:children(sys,"command"))rows.add(c.getAttribute("label")+"\n"+c.getTextContent());return rows;
+    }
+    public Config replaceCommand(String system,int index,String label,String command,boolean remove)throws Exception{
+        Document d=parse(systems);Element sys=find(d.getDocumentElement(),"system",system,false);if(sys==null)throw new IOException("Sistema no encontrado");
+        List<Element> cs=children(sys,"command");if(index<0||index>=cs.size())throw new IOException("Comando no encontrado");Element c=cs.get(index);
+        if(remove){if(cs.size()<=1)throw new IOException("El sistema debe conservar al menos un comando");sys.removeChild(c);}
+        else{if(command.trim().isEmpty()||command.length()>4000)throw new IOException("Comando vacío o demasiado largo");
+            for(Element x:cs)if(x!=c&&!label.isEmpty()&&label.equals(x.getAttribute("label")))throw new IOException("Etiqueta duplicada");
+            if(label.isEmpty())c.removeAttribute("label");else c.setAttribute("label",label);c.setTextContent(command);
+        }Config out=new Config(rules,serialize(d));if(!out.validate().ok())throw new IOException(out.validate().detail());return out;
+    }
+    public Config replaceEntries(String id,List<String> entries)throws Exception{
+        Document d=parse(rules);Element em=find(d.getDocumentElement(),"emulator",id,true);if(em==null)throw new IOException("Regla no encontrada");
+        Set<String> seen=new LinkedHashSet<>(),normalized=new HashSet<>();for(String x:entries){String v=x.trim();if(v.isEmpty())continue;if(!validComponent(v))throw new IOException("Componente no válido: "+v);if(!normalized.add(normalizeComponent(v)))throw new IOException("Componente repetido: "+v);seen.add(v);}
+        if(seen.isEmpty())throw new IOException("Conserva al menos un componente");
+        Element first=null;for(Element rule:children(em,"rule"))if("androidpackage".equals(rule.getAttribute("type"))){if(first==null)first=rule;else em.removeChild(rule);}
+        if(first==null){first=d.createElement("rule");first.setAttribute("type","androidpackage");em.appendChild(first);}
+        for(Element e:children(first,"entry"))first.removeChild(e);
+        for(String v:seen){Element e=d.createElement("entry");e.setTextContent(v);first.appendChild(e);}
+        Config out=new Config(serialize(d),systems);if(!out.validate().ok())throw new IOException(out.validate().detail());return out;
+    }
+    public static final class Merge {
+        public Config config; public int rules,entries,systems,commands,conflicts;
+        public String summary(){return "Añade: "+rules+" reglas, "+entries+" componentes, "+systems+" sistemas, "+commands+" comandos. Conflictos conservados sin reemplazar: "+conflicts;}
+    }
+    public Merge merge(Config remote)throws Exception{
+        if(!remote.validate().ok())throw new IOException(remote.validate().detail());
+        Document rd=parse(rules), sd=parse(systems), rp=parse(remote.rules),sp=parse(remote.systems);
+        Element rr=rd.getDocumentElement(), sr=sd.getDocumentElement();
+        Merge m=new Merge();
+        for(Element re:children(rp.getDocumentElement(),"emulator")){
+            Element local=find(rr,"emulator",id(re),true);
+            if(local==null){rr.appendChild(rd.importNode(re,true));m.rules++;continue;}
+            for(Element rrule:children(re,"rule")){
+                if(!"androidpackage".equals(rrule.getAttribute("type")))continue;
+                Element lr=null;for(Element q:children(local,"rule"))if("androidpackage".equals(q.getAttribute("type"))){lr=q;break;}
+                if(lr==null){lr=rd.createElement("rule");lr.setAttribute("type","androidpackage");local.appendChild(lr);}
+                Set<String> seen=new HashSet<>();for(Element en:children(lr,"entry"))seen.add(normalizeComponent(en.getTextContent().trim()));
+                for(Element en:children(rrule,"entry"))if(seen.add(normalizeComponent(en.getTextContent().trim()))){lr.appendChild(rd.importNode(en,true));m.entries++;}
+            }
+        }
+        for(Element e:children(sp.getDocumentElement(),"system")){
+            String n=value(e,"name");if(n.isEmpty())continue;
+            Element l=find(sr,"system",n,false);
+            if(l==null){sr.appendChild(sd.importNode(e,true));m.systems++;continue;}
+            for(Element c:children(e,"command")){
+                boolean same=false, conflict=false;
+                for(Element lc:children(l,"command")){
+                    if(lc.getTextContent().equals(c.getTextContent())&&lc.getAttribute("label").equals(c.getAttribute("label")))same=true;
+                    else if(lc.getAttribute("label").equals(c.getAttribute("label")))conflict=true;
+                }
+                if(same)continue;if(conflict){m.conflicts++;continue;}
+                List<Element> cs=children(l,"command");Node node=sd.importNode(c,true);
+                if(cs.isEmpty())l.appendChild(node);else l.insertBefore(node,cs.get(cs.size()-1).getNextSibling());m.commands++;
+            }
+        }
+        m.config=new Config(m.rules+m.entries==0?rules:serialize(rd),m.systems+m.commands==0?systems:serialize(sd));if(!m.config.validate().ok())throw new IOException(m.config.validate().detail());return m;
+    }
+    static String decode(byte[] bytes)throws IOException{return StandardCharsets.UTF_8.newDecoder().onMalformedInput(java.nio.charset.CodingErrorAction.REPORT).onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT).decode(java.nio.ByteBuffer.wrap(bytes)).toString();}
+    public static String read(InputStream in)throws IOException{
+        if(in==null)throw new IOException("No se pudo abrir archivo");
+        try(InputStream s=in; ByteArrayOutputStream b=new ByteArrayOutputStream()){
+            byte[] buf=new byte[8192];int n;while((n=s.read(buf))!=-1){if(b.size()+n>LIMIT)throw new IOException("Archivo demasiado grande");b.write(buf,0,n);}return decode(b.toByteArray());
+        }
+    }
+}
