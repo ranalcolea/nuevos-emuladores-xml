@@ -57,7 +57,7 @@ public final class Config {
         try{ss=parse(systems).getDocumentElement();if(!"systemList".equals(ss.getTagName()))throw new IOException("Se esperaba systemList");}catch(Exception e){r.errors.add(xmlError(SYSTEMS,e));}
         if(!r.ok())return r;
         try{
-            Set<String> ids=new HashSet<>(), systemsSeen=new HashSet<>();
+            Set<String> ids=new HashSet<>(), systemsSeen=new HashSet<>(), retroRules=retroArchRules(rr);
             for(Element e:children(rr,"emulator")){
                 String n=id(e);
                 if(n.isEmpty()||!ids.add(n))r.errors.add("Regla vacía o duplicada: "+n);
@@ -83,7 +83,7 @@ public final class Config {
                     if(c.hasAttribute("label")&&!labels.add(c.getAttribute("label")))r.warnings.add("Etiqueta repetida: "+n+" · "+c.getAttribute("label"));
                     if(BROKEN.matcher(t).find())r.errors.add("Variable de emulador incompleta: "+n+" · "+c.getAttribute("label"));
                     Matcher m=REF.matcher(t);while(m.find())if(!ids.contains(m.group(1)))r.warnings.add("Regla no incluida en esta copia: "+m.group(1)+" ("+n+")");
-                    if(t.contains("%EMULATOR_RETROARCH%")){if(t.contains("%EXTRA_ROM%=%ROMSAF%"))r.retroSaf++;if(t.contains("%EXTRA_ROM%=%ROM%"))r.retroNormal++;}
+                    RomArgument retro=retroRomArgument(t,retroRules);if(retro!=null){if(retro.saf)r.retroSaf++;else r.retroNormal++;}
                 }
             }
         }catch(Exception e){r.errors.add("No se pudo validar el contenido: "+e.getMessage());}
@@ -177,13 +177,149 @@ public final class Config {
         if(cs.size()==1&&cs.get(0).getTextContent().trim().startsWith("PLACEHOLDER "))sys.replaceChild(cmd,cs.get(0));else if(cs.isEmpty())sys.appendChild(cmd);else sys.insertBefore(cmd,cs.get(cs.size()-1).getNextSibling());
         Config result=new Config(newRules,serialize(sd));if(!result.validate().ok())throw new IOException(result.validate().detail());return result;
     }
+    private static final Set<String> RETROARCH_COMPONENTS=new HashSet<>(Arrays.asList(
+        "com.retroarch.aarch64/com.retroarch.browser.retroactivity.RetroActivityFuture",
+        "com.retroarch.ra32/com.retroarch.browser.retroactivity.RetroActivityFuture",
+        "com.retroarch/com.retroarch.browser.retroactivity.RetroActivityFuture"));
+    /** Custom overlays may omit the built-in RETROARCH rule. A defined rule is authoritative. */
+    private static Set<String> retroArchRules(Element root){
+        Set<String> result=new HashSet<>(),seen=new HashSet<>(),duplicate=new HashSet<>();
+        result.add("RETROARCH");
+        for(Element em:children(root,"emulator")){
+            String name=id(em);result.remove(name);
+            if(!seen.add(name)){duplicate.add(name);continue;}
+            List<Element> rr=children(em,"rule");boolean all=!rr.isEmpty(),any=false;
+            for(Element rule:rr){
+                if(!"androidpackage".equals(rule.getAttribute("type"))){all=false;continue;}
+                List<Element> entries=children(rule,"entry");if(entries.isEmpty())all=false;
+                for(Element entry:entries){any=true;if(!RETROARCH_COMPONENTS.contains(normalizeComponent(entry.getTextContent().trim())))all=false;}
+            }
+            if(all&&any&&!duplicate.contains(name))result.add(name);
+        }
+        result.removeAll(duplicate);return result;
+    }
+    private static final class RomArgument{
+        final int start,end;final boolean saf;
+        RomArgument(int a,int b,boolean s){start=a;end=b;saf=s;}
+    }
+    /** Only a standalone, unambiguous EXTRA_ROM argument of a known RetroArch component. */
+    private static RomArgument retroRomArgument(String command,Set<String> known){
+        if(!known.contains(firstRule(command)))return null;
+        final String prefix="%EXTRA_ROM%=";RomArgument found=null;boolean seen=false;
+        for(int p=0;p<command.length();){
+            while(p<command.length()&&Character.isWhitespace(command.charAt(p)))p++;
+            if(p==command.length())break;
+            int start=p;boolean quoted=false;
+            while(p<command.length()){
+                char ch=command.charAt(p);
+                if(ch=='"'&&(p==start||command.charAt(p-1)!='\\'))quoted=!quoted;
+                if(!quoted&&Character.isWhitespace(ch))break;
+                p++;
+            }
+            if(quoted)return null;
+            if(command.startsWith(prefix,start)){
+                if(seen)return null;seen=true;
+                int a=start+prefix.length(),b=p;
+                if(b>a+1&&command.charAt(a)=='"'&&command.charAt(b-1)=='"'){a++;b--;}
+                String value=command.substring(a,b);
+                if(value.equals("%ROM%")||value.equals("%ROMSAF%"))found=new RomArgument(a,b,value.equals("%ROMSAF%"));
+            }
+        }
+        return found;
+    }
+    private static int afterMarkup(String xml,int start,String end)throws IOException{
+        int q=xml.indexOf(end,start);if(q<0)throw new IOException("Marca XML sin cerrar");return q+end.length();
+    }
+    private static int tagEnd(String xml,int start)throws IOException{
+        char quote=0;
+        for(int i=start;i<xml.length();i++){
+            char ch=xml.charAt(i);
+            if(quote!=0){if(ch==quote)quote=0;}
+            else if(ch=='"'||ch=='\'')quote=ch;
+            else if(ch=='>')return i;
+        }
+        throw new IOException("Etiqueta XML sin cerrar");
+    }
+    /** Source spans of actual system/command elements, ignoring tags inside comments/CDATA. */
+    private static List<int[]> commandSpans(String xml)throws IOException{
+        List<int[]> spans=new ArrayList<>();Deque<String> stack=new ArrayDeque<>();int body=-1;
+        for(int p=0;(p=xml.indexOf('<',p))>=0;){
+            if(xml.startsWith("<!--",p)){p=afterMarkup(xml,p+4,"-->");continue;}
+            if(xml.startsWith("<![CDATA[",p)){p=afterMarkup(xml,p+9,"]]>");continue;}
+            if(xml.startsWith("<?",p)){p=afterMarkup(xml,p+2,"?>");continue;}
+            int end=tagEnd(xml,p+1),n=p+1;boolean close=xml.charAt(n)=='/';
+            if(close)n++;
+            int stop=n;while(stop<end&&!Character.isWhitespace(xml.charAt(stop))&&xml.charAt(stop)!='/')stop++;
+            String name=xml.substring(n,stop);
+            if(close){
+                if(body>=0&&stack.size()==3&&name.equals("command")){spans.add(new int[]{body,p});body=-1;}
+                if(stack.isEmpty()||!stack.pop().equals(name))throw new IOException("Estructura XML no reconocida");
+            }else{
+                boolean empty=xml.charAt(end-1)=='/';
+                if(stack.size()==2&&"system".equals(stack.peek())&&"systemList".equals(stack.peekLast())&&name.equals("command")){
+                    if(empty)spans.add(new int[]{end,end});else body=end+1;
+                }
+                if(!empty)stack.push(name);
+            }
+            p=end+1;
+        }
+        return spans;
+    }
+    /** Map decoded XML command characters to source ranges without serializing unrelated XML. */
+    private static final class MappedCommand{
+        final StringBuilder text=new StringBuilder();final int[] starts,ends;
+        MappedCommand(int capacity){starts=new int[capacity];ends=new int[capacity];}
+        void add(char c,int a,int b){int i=text.length();starts[i]=a;ends[i]=b;text.append(c);}
+        void literal(String xml,int a,int b){
+            for(int i=a;i<b;){int from=i;char c=xml.charAt(i++);if(c=='\r'){if(i<b&&xml.charAt(i)=='\n')i++;c='\n';}add(c,from,i);}
+        }
+    }
+    private static MappedCommand mapCommand(String xml,int start,int end)throws IOException{
+        MappedCommand mapped=new MappedCommand(end-start);
+        for(int p=start;p<end;){
+            if(xml.startsWith("<!--",p)){p=afterMarkup(xml,p+4,"-->");continue;}
+            if(xml.startsWith("<![CDATA[",p)){int close=afterMarkup(xml,p+9,"]]>");mapped.literal(xml,p+9,close-3);p=close;continue;}
+            if(xml.startsWith("<?",p)){p=afterMarkup(xml,p+2,"?>");continue;}
+            if(xml.charAt(p)=='<'){p=tagEnd(xml,p+1)+1;continue;}
+            if(xml.charAt(p)=='&'){
+                int semi=xml.indexOf(';',p+1);if(semi<0||semi>=end)throw new IOException("Entidad XML no válida");
+                String entity=xml.substring(p+1,semi);int cp;
+                if(entity.equals("amp"))cp='&';else if(entity.equals("lt"))cp='<';else if(entity.equals("gt"))cp='>';
+                else if(entity.equals("apos"))cp='\'';else if(entity.equals("quot"))cp='"';
+                else if(entity.startsWith("#x"))cp=Integer.parseInt(entity.substring(2),16);
+                else if(entity.startsWith("#"))cp=Integer.parseInt(entity.substring(1));
+                else throw new IOException("Entidad XML no reconocida");
+                for(char ch:Character.toChars(cp))mapped.add(ch,p,semi+1);
+                p=semi+1;continue;
+            }
+            int q=p+1;while(q<end&&xml.charAt(q)!='<'&&xml.charAt(q)!='&')q++;
+            mapped.literal(xml,p,q);p=q;
+        }
+        return mapped;
+    }
     public Config profile(boolean saf)throws Exception{
-        // Preserve the exact bytes/format of all non-RetroArch commands and the rules document.
-        Pattern p=Pattern.compile("<command(?:\\s[^>]*)?>[\\s\\S]*?</command>");Matcher m=p.matcher(systems);
-        StringBuffer b=new StringBuffer();while(m.find()){
-            String t=m.group();if(t.contains("%EMULATOR_RETROARCH%"))t=saf?t.replace("%EXTRA_ROM%=%ROM%","%EXTRA_ROM%=%ROMSAF%"):t.replace("%EXTRA_ROM%=%ROMSAF%","%EXTRA_ROM%=%ROM%");
-            m.appendReplacement(b,Matcher.quoteReplacement(t));
-        }m.appendTail(b);Config out=new Config(rules,b.toString());if(!out.validate().ok())throw new IOException(out.validate().detail());return out;
+        Report input=validate();if(!input.ok())throw new IOException(input.detail());
+        Set<String> known=retroArchRules(parse(rules).getDocumentElement());
+        List<Element> commands=new ArrayList<>();
+        // Keep source positions even for empty system blocks.
+        for(Element sys:children(parse(systems).getDocumentElement(),"system"))commands.addAll(children(sys,"command"));
+        List<int[]> spans=commandSpans(systems);if(spans.size()!=commands.size())throw new IOException("No se pudieron localizar los comandos sin alterar el XML");
+        StringBuilder out=new StringBuilder(systems.length());int cursor=0;
+        for(int i=0;i<commands.size();i++){
+            Element cmd=commands.get(i);if(value((Element)cmd.getParentNode(),"name").isEmpty())continue;
+            String decoded=cmd.getTextContent();RomArgument arg=retroRomArgument(decoded,known);
+            if(arg==null||arg.saf==saf)continue;
+            int[] span=spans.get(i);MappedCommand raw=mapCommand(systems,span[0],span[1]);
+            if(!decoded.contentEquals(raw.text))throw new IOException("No se pudo identificar el argumento ROM exacto");
+            int start=raw.starts[arg.start],end=raw.ends[arg.end-1];
+            // Do not remove any XML markup that happens to be embedded inside the token.
+            if(start<cursor||systems.substring(start,end).contains("<"))throw new IOException("El argumento ROM está dividido por marcas XML; no se ha cambiado nada.");
+            out.append(systems,cursor,start).append(saf?"%ROMSAF%":"%ROM%");cursor=end;
+        }
+        out.append(systems,cursor,systems.length());Config result=new Config(rules,out.toString());
+        Report verified=result.validate();if(!verified.ok())throw new IOException(verified.detail());
+        if(saf?verified.retroNormal!=0||verified.retroSaf!=input.retroSaf+input.retroNormal:verified.retroSaf!=0||verified.retroNormal!=input.retroNormal+input.retroSaf)throw new IOException("La conversión RetroArch no coincide con los comandos identificados");
+        return result;
     }
     public List<String> commandsFor(String system)throws Exception{
         Element sys=find(parse(systems).getDocumentElement(),"system",system,false);if(sys==null)throw new IOException("Sistema no encontrado");

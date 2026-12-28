@@ -32,6 +32,42 @@ public class WizardPlanTest{
     boolean rejected=false;try{c.add("EDEN",legacy,"switch","No permitido",originalCommand);}catch(java.io.IOException e){rejected=true;}check(rejected,"Impide reutilizar regla familiar desde el asistente");
     rejected=false;try{c.add("SEEDLESSDS",legacy,"switch","No permitido","%EMULATOR_SEEDLESSDS% %DATA%=%ROMSAF%");}catch(java.io.IOException e){rejected=true;}check(rejected,"Impide añadir un componente distinto a regla exclusiva");
     String ra="com.retroarch.aarch64/com.retroarch.browser.retroactivity.RetroActivityFuture";
+    WizardPlan normalRa=new WizardPlan(c,ra,"RetroArch 64");
+    WizardPlan.Choice normalCore=normalRa.choices("snes",normalRa.ruleId).get(0);
+    Config dedicated=c.add(normalRa.ruleId,ra,"snes",normalCore.label,normalCore.command);
+    check(dedicated.validate().retroNormal==c.validate().retroNormal+1,"Cuenta la variante RetroArch exclusiva añadida");
+    Config converted=dedicated.profile(true);
+    check(converted.validate().retroNormal==0&&converted.validate().retroSaf==dedicated.validate().retroNormal,"SAF convierte también la regla exclusiva");
+    check(converted.rules.equals(dedicated.rules)&&converted.exclusiveRule(normalRa.ruleId,ra),"SAF conserva regla y variante exacta");
+    check(converted.commandsFor("snes").stream().anyMatch(x->x.equals(normalCore.label+"\n"+normalCore.command.replace("%EXTRA_ROM%=%ROM%","%EXTRA_ROM%=%ROMSAF%"))),"Conserva núcleo y todos los argumentos de alternativa exclusiva");
+    check(converted.profile(false).systems.equals(dedicated.systems)&&converted.profile(false).rules.equals(dedicated.rules),"Normal restaura exactamente el catálogo con regla exclusiva");
+    String exactRules="<ruleList><emulator name='RX-ONLY'><rule type='androidpackage'><entry>com.retroarch/.browser.retroactivity.RetroActivityFuture</entry></rule></emulator>"+
+      "<emulator name='OTHER'><rule type='androidpackage'><entry>example.emulator/.LaunchGame</entry></rule></emulator>"+
+      "<emulator name='MIXED'><rule type='androidpackage'><entry>"+ra+"</entry><entry>example.emulator/.LaunchGame</entry></rule></emulator></ruleList>";
+    String fallback="<command label='built-in &gt; label'>%EMULATOR_RETROARCH% %EXTRA_ROM%=%ROM% %EXTRA_LIBRETRO%=core</command>";
+    String cdata="<command label='%EXTRA_ROM%=%ROM% >'><![CDATA[%EMULATOR_RX-ONLY% %EXTRA_ROM%=\"%ROM%\" %EXTRA_LIBRETRO%=core]]></command>";
+    String entity="<command label='encoded'>%EMULATOR_RX-ONLY% %EXTRA_ROM%=&#37;ROM&#37;</command>";
+    String other="<command label='other %EMULATOR_RETROARCH%'>%EMULATOR_OTHER% %EXTRA_ROM%=%ROM% %EXTRA_hint%=%EMULATOR_RETROARCH%</command>";
+    String mixed="<command label='mixed'>%EMULATOR_MIXED% %EXTRA_ROM%=%ROM%</command>";
+    String quoted="<command label='string'>%EMULATOR_RX-ONLY% %EXTRA_other%=\"text %EXTRA_ROM%=%ROM% text\"</command>";
+    String suffix="<command label='suffix'>%EMULATOR_RX-ONLY% %EXTRA_ROM%=%ROM%/suffix</command>";
+    String duplicateRom="<command label='duplicate ROM'>%EMULATOR_RX-ONLY% %EXTRA_ROM%=%ROM% %EXTRA_ROM%=%ROMSAF%</command>";
+    String comment="<!-- <command>%EMULATOR_RETROARCH% %EXTRA_ROM%=%ROM%</command> -->";
+    String beginning="<systemList>\r\n<system><name>fixture</name>\r\n";
+    String ending="</system>\r\n</systemList>";
+    Config lexical=new Config(exactRules,beginning+comment+fallback+cdata+entity+other+mixed+quoted+suffix+duplicateRom+ending);
+    check(lexical.validate().ok()&&lexical.validate().retroNormal==3&&lexical.validate().retroSaf==0,"Cuenta solo componentes exactos, regla integrada, y argumentos ROM inequívocos");
+    String intended=beginning+comment+fallback.replace("%EXTRA_ROM%=%ROM%","%EXTRA_ROM%=%ROMSAF%")+
+      cdata.replace("%EXTRA_ROM%=\"%ROM%\"","%EXTRA_ROM%=\"%ROMSAF%\"")+entity.replace("&#37;ROM&#37;","%ROMSAF%")+other+mixed+quoted+suffix+duplicateRom+ending;
+    Config lexicalSaf=lexical.profile(true);
+    check(lexicalSaf.systems.equals(intended)&&lexicalSaf.rules.equals(exactRules),"Preserva atributos, comentarios, CRLF y comandos ajenos; convierte CDATA y entidad del valor");
+    check(lexicalSaf.validate().retroSaf==3&&lexicalSaf.validate().retroNormal==0&&lexicalSaf.profile(true).systems.equals(intended),"Perfil SAF cuenta las mismas alternativas y es idempotente");
+    check(lexicalSaf.profile(false).systems.equals(lexical.systems.replace("&#37;ROM&#37;","%ROM%")),"Normal revierte solo los valores ROM convertidos");
+    Config wrongName=new Config("<ruleList><emulator name='RETROARCH'><rule type='androidpackage'><entry>example.emulator/.LaunchGame</entry></rule></emulator></ruleList>",beginning+fallback+ending);
+    check(wrongName.validate().retroNormal==0&&wrongName.profile(true).systems.equals(wrongName.systems),"No convierte una regla llamada RetroArch que apunta a otro emulador");
+    Config splitValue=new Config(exactRules,beginning+"<command>%EMULATOR_RX-ONLY% %EXTRA_ROM%=%RO<!-- comentario -->M%</command>"+ending);
+    rejected=false;try{splitValue.profile(true);}catch(java.io.IOException e){rejected=true;}
+    check(rejected,"No elimina marcas XML internas para forzar una conversión");
     Config saf=c.profile(true);WizardPlan rPlan=new WizardPlan(saf,ra,"RetroArch 64");
     List<WizardPlan.Choice> cores=rPlan.choices("snes",rPlan.ruleId);
     check(cores.size()>1,"RetroArch tiene varios comandos de núcleos reales, no un supuesto VIEW");

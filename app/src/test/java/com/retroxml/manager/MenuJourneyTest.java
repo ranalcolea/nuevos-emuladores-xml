@@ -375,4 +375,21 @@ public class MenuJourneyTest {
         com.retroxml.manager.Config saved=Storage.readZip(new java.io.FileInputStream(new java.io.File(a.getFilesDir(),"draft.zip")));assertEquals(pasted,saved.systems);
     }
 
+    @Test public void safModeMenuConvertsChosenRetroArchCoreAndKeepsDedicatedComponent()throws Exception{
+        String pkg="com.retroarch.aarch64",cls="com.retroarch.browser.retroactivity.RetroActivityFuture";
+        openWizard(pkg,cls,"RetroArch 64");selectWizardSystem("snes");click("Elegir comando del catálogo");AlertDialog chooser=ShadowAlertDialog.getLatestAlertDialog();
+        ListView list=chooser.getListView();if(list==null)list=widget(chooser.getWindow().getDecorView(),ListView.class);assertNotNull(list);assertTrue(list.getAdapter().getCount()>1);
+        list.performItemClick(list.getAdapter().getView(0,null,list),0,0);idle();
+        String rule=wizardField("ruleField").getText().toString(),command=wizardField("cmdField").getText().toString(),label=wizardField("labelField").getText().toString();
+        assertTrue(command.contains("%EXTRA_ROM%=%ROM%"));assertNotEquals("RETROARCH",rule);
+        click("Añadir a ES-DE");ShadowAlertDialog.getLatestAlertDialog().getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();
+        java.io.File file=new java.io.File(a.getFilesDir(),"draft.zip");com.retroxml.manager.Config before=Storage.readZip(new java.io.FileInputStream(file));assertEquals(433,before.validate().retroNormal);
+        click("Editar");click("Herramientas");option(2);option(0);ShadowAlertDialog.getLatestAlertDialog().getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();has("Editar configuración");
+        com.retroxml.manager.Config saf=Storage.readZip(new java.io.FileInputStream(file));assertEquals(433,saf.validate().retroSaf);assertEquals(0,saf.validate().retroNormal);assertEquals(before.rules,saf.rules);
+        assertEquals(java.util.Collections.singletonList(pkg+"/"+cls),saf.emulatorEntries().get(rule));
+        assertTrue(saf.commandsFor("snes").contains(label+"\n"+command.replace("%EXTRA_ROM%=%ROM%","%EXTRA_ROM%=%ROMSAF%")));
+        click("Herramientas");option(2);option(1);ShadowAlertDialog.getLatestAlertDialog().getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();
+        com.retroxml.manager.Config normal=Storage.readZip(new java.io.FileInputStream(file));assertEquals(before.systems,normal.systems);assertEquals(before.rules,normal.rules);
+    }
+
 }
