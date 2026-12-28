@@ -219,4 +219,69 @@ public class MenuJourneyTest {
         }
     }
 
+    private void installWizardFixture(String pkg,String cls){
+        android.content.pm.ApplicationInfo ai=new android.content.pm.ApplicationInfo();ai.packageName=pkg;ai.enabled=true;ai.nonLocalizedLabel="Emulador sintético";ai.flags=android.content.pm.ApplicationInfo.FLAG_INSTALLED;
+        android.content.pm.ActivityInfo act=new android.content.pm.ActivityInfo();act.packageName=pkg;act.name=cls;act.applicationInfo=ai;act.enabled=true;act.exported=true;
+        android.content.pm.PackageInfo pi=new android.content.pm.PackageInfo();pi.packageName=pkg;pi.applicationInfo=ai;pi.activities=new android.content.pm.ActivityInfo[]{act};
+        org.robolectric.Shadows.shadowOf(a.getPackageManager()).installPackage(pi);
+    }
+    private void beginRomPicker(){
+        click("Seleccionar ROM local");
+        org.robolectric.shadows.ShadowActivity.IntentForResult request=org.robolectric.Shadows.shadowOf(a).getNextStartedActivityForResult();
+        assertNotNull(request);assertEquals(13,request.requestCode);
+        while(org.robolectric.Shadows.shadowOf(a).getNextStartedActivity()!=null){}
+    }
+    private void recreateWizard(org.robolectric.android.controller.ActivityController<MainActivity> controller){
+        android.os.Bundle state=new android.os.Bundle();controller.pause().saveInstanceState(state).stop().destroy();idle();
+        a=Robolectric.buildActivity(MainActivity.class).create(state).start().restoreInstanceState(state).resume().visible().get();
+    }
+    @Test public void romPickerRestoresExactEditedWizardAfterRecreation()throws Exception{
+        org.robolectric.android.controller.ActivityController<MainActivity> controller=Robolectric.buildActivity(MainActivity.class).setup();
+        a=controller.get();String pkg="example.rompicker.emulator",cls=pkg+".LaunchGame";
+        installWizardFixture(pkg,cls);openWizard(pkg,cls,"Emulador sintético");selectWizardSystem("psp");
+        click("Opciones del comando");String command="%EMULATOR_RX_FIXTURE% %ACTION%=android.intent.action.VIEW %DATA%=%ROMSAF%";
+        wizardField("ruleField").setText("RX_FIXTURE");wizardField("labelField").setText("Mi alternativa");wizardField("cmdField").setText(command);wizardField("rawPath").setText("/storage/emulated/0/ROMs/prueba.bin");
+        beginRomPicker();recreateWizard(controller);
+        android.net.Uri rom=android.net.Uri.parse("content://example.roms/document/picker.bin");
+        a.onActivityResult(13,Activity.RESULT_OK,new android.content.Intent().setData(rom).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION));idle();
+        has("NUEVO LANZAMIENTO");assertEquals("RX_FIXTURE",wizardField("ruleField").getText().toString());assertEquals("Mi alternativa",wizardField("labelField").getText().toString());assertEquals(command,wizardField("cmdField").getText().toString());assertEquals("/storage/emulated/0/ROMs/prueba.bin",wizardField("rawPath").getText().toString());
+        assertTrue(wizardField("ruleField").isShown());
+        java.lang.reflect.Field selectedRom=MainActivity.class.getDeclaredField("testRom");selectedRom.setAccessible(true);assertEquals(rom,selectedRom.get(a));
+        assertNull(org.robolectric.Shadows.shadowOf(a).getNextStartedActivity());assertFalse(a.getPreferences(0).getAll().keySet().stream().anyMatch(k->k.startsWith("verified:")));
+        click("Añadir a ES-DE");AlertDialog confirm=ShadowAlertDialog.getLatestAlertDialog();
+        String message=String.valueOf(org.robolectric.Shadows.shadowOf(confirm).getMessage());assertTrue(message.contains("Sistema: psp"));assertTrue(message.contains("Mi alternativa"));assertTrue(message.contains(pkg+"/"+cls));assertTrue(message.contains(command));
+        assertFalse(new java.io.File(a.getFilesDir(),"draft.zip").exists());
+    }
+
+    @Test public void romPickerCancellationRestoresUnselectedSystemAndDoesNotSave()throws Exception{
+        org.robolectric.android.controller.ActivityController<MainActivity> controller=Robolectric.buildActivity(MainActivity.class).setup();
+        a=controller.get();String pkg="example.rompicker.cancel",cls=pkg+".LaunchGame";installWizardFixture(pkg,cls);openWizard(pkg,cls,"Emulador sintético");
+        has("Elegir sistema");click("Opciones del comando");wizardField("labelField").setText("Pendiente");
+        String before=wizardField("cmdField").getText().toString();
+        beginRomPicker();recreateWizard(controller);a.onActivityResult(13,Activity.RESULT_CANCELED,null);idle();
+        has("NUEVO LANZAMIENTO");has("Elegir sistema");assertEquals("Pendiente",wizardField("labelField").getText().toString());assertEquals(before,wizardField("cmdField").getText().toString());
+        assertTrue(wizardField("labelField").isShown());
+        android.os.Bundle after=new android.os.Bundle();a.onSaveInstanceState(after);assertFalse(after.containsKey("romWizard"));
+        assertFalse(new java.io.File(a.getFilesDir(),"draft.zip").exists());assertNull(org.robolectric.Shadows.shadowOf(a).getNextStartedActivity());
+        click("Volver");AlertDialog confirm=ShadowAlertDialog.getLatestAlertDialog();assertEquals("Salir sin aceptar",String.valueOf(org.robolectric.Shadows.shadowOf(confirm).getTitle()));
+        confirm.getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();has("Emuladores instalados");
+    }
+    @Test public void unavailableComponentAfterRecreationDoesNotReceivePickedRom()throws Exception{
+        org.robolectric.android.controller.ActivityController<MainActivity> controller=Robolectric.buildActivity(MainActivity.class).setup();
+        a=controller.get();String pkg="example.rompicker.disabled",cls=pkg+".LaunchGame";installWizardFixture(pkg,cls);openWizard(pkg,cls,"Emulador sintético");
+        beginRomPicker();a.getPackageManager().setComponentEnabledSetting(new android.content.ComponentName(pkg,cls),android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,android.content.pm.PackageManager.DONT_KILL_APP);
+        recreateWizard(controller);AlertDialog error=ShadowAlertDialog.getLatestAlertDialog();assertNotNull(error);assertEquals("Emulador no disponible",String.valueOf(org.robolectric.Shadows.shadowOf(error).getTitle()));
+        android.net.Uri rom=android.net.Uri.parse("content://example.roms/document/picker.bin");
+        a.onActivityResult(13,Activity.RESULT_OK,new android.content.Intent().setData(rom));idle();has("Tu configuración ES-DE");assertNull(find("NUEVO LANZAMIENTO"));
+        java.lang.reflect.Field selectedRom=MainActivity.class.getDeclaredField("testRom");selectedRom.setAccessible(true);assertNull(selectedRom.get(a));
+        assertNull(org.robolectric.Shadows.shadowOf(a).getNextStartedActivity());assertFalse(new java.io.File(a.getFilesDir(),"draft.zip").exists());
+    }
+    @Test public void invalidRomResultDoesNotReplacePreviousDocumentOrLaunch()throws Exception{
+        openWizard("example.rompicker.bad","example.rompicker.bad.LaunchGame","Emulador sintético");
+        android.net.Uri prior=pickSyntheticRom();beginRomPicker();
+        a.onActivityResult(13,Activity.RESULT_OK,new android.content.Intent().setData(android.net.Uri.parse("file:///tmp/other.bin")));idle();
+        AlertDialog error=ShadowAlertDialog.getLatestAlertDialog();assertNotNull(error);assertEquals("ROM no disponible",String.valueOf(org.robolectric.Shadows.shadowOf(error).getTitle()));
+        java.lang.reflect.Field selectedRom=MainActivity.class.getDeclaredField("testRom");selectedRom.setAccessible(true);assertEquals(prior,selectedRom.get(a));assertNull(org.robolectric.Shadows.shadowOf(a).getNextStartedActivity());
+    }
+
 }
