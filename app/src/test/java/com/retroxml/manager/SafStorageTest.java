@@ -179,7 +179,7 @@ public class SafStorageTest {
         MainActivity a=Robolectric.buildActivity(MainActivity.class).setup().get();
         java.lang.reflect.Method method=MainActivity.class.getDeclaredMethod("loadFolder",Uri.class);method.setAccessible(true);method.invoke(a,child);
         waitDialog("Vincular carpeta").getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();
-        waitDialog("Validación de los XML").getButton(DialogInterface.BUTTON_NEGATIVE).performClick();idle();
+        waitDialog("Reparación guiada · elige un error").getButton(DialogInterface.BUTTON_NEGATIVE).performClick();idle();
         File draft=new File(a.getFilesDir(),"draft.zip");
         assertTrue(storage.same(damaged,Storage.readZipUnchecked(new FileInputStream(draft))));
         int backups=storage.list().length;
@@ -341,7 +341,7 @@ public class SafStorageTest {
         assertTrue(storage.same(damaged,Storage.readZipUnchecked(new FileInputStream(draft))));assertEquals(copies+1,storage.list().length);assertTrue(storage.same(OLD,storage.load(child)));
         boolean found=false;for(File copy:storage.list())if(storage.same(OLD,Storage.readZipUnchecked(new FileInputStream(copy))))found=true;
         assertTrue("Conservar copia del borrador anterior",found);
-        clickLabel(a,"Inicio");clickLabel(a,"3. Guardar cambios");AlertDialog blocked=waitDialog("Validación de los XML");blocked.getButton(DialogInterface.BUTTON_NEGATIVE).performClick();idle();assertEquals(0,provider.writes);
+        clickLabel(a,"Inicio");clickLabel(a,"3. Guardar cambios");AlertDialog blocked=waitDialog("Reparación guiada · elige un error");blocked.getButton(DialogInterface.BUTTON_NEGATIVE).performClick();idle();assertEquals(0,provider.writes);
         clickLabel(a,"Editar");repairXml(a,0,"<ruleList><!-- repaired rules --></ruleList>");waitDialog("Guardar corrección parcial").getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();
         Config partial=Storage.readZipUnchecked(new FileInputStream(draft));assertTrue(partial.validateDocument(true).ok());assertFalse(partial.validate().ok());
         repairXml(a,1,"<systemList><!-- repaired --></systemList>");assertTrue(Storage.readZip(new FileInputStream(draft)).validate().ok());assertEquals(0,provider.writes);assertTrue(storage.same(OLD,storage.load(child)));
@@ -381,7 +381,7 @@ public class SafStorageTest {
         assertTrue(storage.same(OLD,Storage.readZip(new FileInputStream(draft))));assertEquals(count,storage.list().length);assertEquals(0,provider.writes);
         a.onActivityResult(11,Activity.RESULT_OK,new Intent().setData(DocumentsContract.buildDocumentUriUsingTree(root,invalid.id)));
         waitDialog("Abrir para reparar").getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();
-        waitDialog("Validación de los XML").getButton(DialogInterface.BUTTON_NEGATIVE).performClick();idle();
+        waitDialog("Reparación guiada · elige un error").getButton(DialogInterface.BUTTON_NEGATIVE).performClick();idle();
         Config damaged=Storage.readZipUnchecked(new FileInputStream(draft));assertFalse(damaged.validate().ok());
         assertEquals(0,provider.writes);assertTrue(storage.same(OLD,storage.load(child)));
 
