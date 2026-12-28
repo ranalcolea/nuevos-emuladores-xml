@@ -19,6 +19,24 @@ public class StorageTest {
     boolean rejected=false;try{Storage.readZip(Files.newInputStream(zip));}catch(Exception e){rejected=true;}check(rejected,"No permite importar ZIP inválido como borrador");
     try(ZipOutputStream z=new ZipOutputStream(Files.newOutputStream(zip))){z.putNextEntry(new ZipEntry(Config.RULES));z.write(a.rules.getBytes());z.closeEntry();}
     rejected=false;try{Storage.readZip(Files.newInputStream(zip));}catch(Exception e){rejected=true;}check(rejected,"Rechaza copia incompleta");
+    try(ZipOutputStream z=new ZipOutputStream(Files.newOutputStream(zip))){
+      z.putNextEntry(new ZipEntry("__MACOSX/._es_systems.xml"));z.write(new byte[]{0,(byte)0xff,(byte)0xfe,18});z.closeEntry();
+      z.putNextEntry(new ZipEntry(Config.RULES));z.write(a.rules.getBytes(java.nio.charset.StandardCharsets.UTF_8));z.closeEntry();
+      z.putNextEntry(new ZipEntry(Config.SYSTEMS));z.write(a.systems.getBytes(java.nio.charset.StandardCharsets.UTF_8));z.closeEntry();
+    }
+    b=Storage.readZip(Files.newInputStream(zip));
+    check(a.rules.equals(b.rules)&&a.systems.equals(b.systems),"Ignora metadatos binarios ajenos sin cambiar los XML");
+    try(ZipOutputStream z=new ZipOutputStream(Files.newOutputStream(zip))){
+      z.putNextEntry(new ZipEntry(Config.RULES));z.write(a.rules.getBytes(java.nio.charset.StandardCharsets.UTF_8));z.closeEntry();
+      z.putNextEntry(new ZipEntry(Config.SYSTEMS));z.write(new byte[]{(byte)0xff,(byte)0xfe});z.closeEntry();
+    }
+    rejected=false;try{Storage.readZip(Files.newInputStream(zip));}catch(Exception e){rejected=true;}check(rejected,"XML real no UTF-8 sigue rechazado");
+    try(ZipOutputStream z=new ZipOutputStream(Files.newOutputStream(zip))){
+      z.putNextEntry(new ZipEntry("metadata.bin"));z.write(new byte[Config.LIMIT+1]);z.closeEntry();
+      z.putNextEntry(new ZipEntry(Config.RULES));z.write(a.rules.getBytes(java.nio.charset.StandardCharsets.UTF_8));z.closeEntry();
+      z.putNextEntry(new ZipEntry(Config.SYSTEMS));z.write(a.systems.getBytes(java.nio.charset.StandardCharsets.UTF_8));z.closeEntry();
+    }
+    rejected=false;try{Storage.readZip(Files.newInputStream(zip));}catch(Exception e){rejected=true;}check(rejected,"Metadatos ignorados conservan límite de tamaño");
     Config edit=a.replaceEntries("PPSSPP",Arrays.asList("org.ppsspp.ppsspp/.PpssppActivity","org.ppsspp.ppssppgold/org.ppsspp.ppsspp.PpssppActivity"));
     check(edit.emulatorEntries().get("PPSSPP").get(0).startsWith("org.ppsspp.ppsspp/"),"Orden editable de actividades");
     check(edit.systems.equals(a.systems),"Edición de regla conserva sistemas");

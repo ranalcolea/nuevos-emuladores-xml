@@ -171,4 +171,58 @@ public class SafStorageTest {
         java.lang.reflect.Field base=MainActivity.class.getDeclaredField("base");base.setAccessible(true);assertNull("Base local no coincide con la carpeta vinculada",base.get(reopened));
         int writes=provider.writes;java.lang.reflect.Method save=MainActivity.class.getDeclaredMethod("saveToFolder");save.setAccessible(true);save.invoke(reopened);idle();assertEquals(writes,provider.writes);
     }
+    @Test public void healthyZipCanReplaceDamagedLinkedDraftWithoutWritingExternalFiles()throws Exception{
+        Config damaged=new Config("<ruleList>","<systemList>");
+        provider.addFile(CHILD,Config.RULES,damaged.rules);provider.addFile(CHILD,Config.SYSTEMS,damaged.systems);
+        Doc zip=provider.addFile(ROOT,"healthy.zip","");
+        try(FileOutputStream file=new FileOutputStream(zip.file)){Storage.writeZip(NEXT,file);}
+        MainActivity a=Robolectric.buildActivity(MainActivity.class).setup().get();
+        java.lang.reflect.Method method=MainActivity.class.getDeclaredMethod("loadFolder",Uri.class);method.setAccessible(true);method.invoke(a,child);
+        waitDialog("Vincular carpeta").getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();
+        waitDialog("Revisar XML").getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();
+        File draft=new File(a.getFilesDir(),"draft.zip");
+        assertTrue(storage.same(damaged,Storage.readZipUnchecked(new FileInputStream(draft))));
+        int backups=storage.list().length;
+        Uri zipUri=DocumentsContract.buildDocumentUriUsingTree(root,zip.id);
+        a.onActivityResult(11,Activity.RESULT_OK,new Intent().setData(zipUri));
+        AlertDialog choices=waitDialog("Configuración descargada / importada");
+        assertTrue(String.valueOf(org.robolectric.Shadows.shadowOf(choices).getMessage()).contains("borrador"));
+        choices.getButton(DialogInterface.BUTTON_NEGATIVE).performClick();idle();
+        assertTrue(storage.same(damaged,Storage.readZipUnchecked(new FileInputStream(draft))));
+        assertEquals(backups,storage.list().length);
+        a.onActivityResult(11,Activity.RESULT_OK,new Intent().setData(zipUri));choices=waitDialog("Configuración descargada / importada");
+        assertEquals("Abrir copia entera",choices.getButton(DialogInterface.BUTTON_POSITIVE).getText().toString());
+        assertFalse(choices.getButton(DialogInterface.BUTTON_NEUTRAL).getVisibility()==android.view.View.VISIBLE);
+        choices.getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();
+        waitDialog("Reemplazar borrador").getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();
+        assertTrue(storage.same(NEXT,Storage.readZip(new FileInputStream(draft))));
+        assertTrue(storage.same(damaged,storage.load(child)));
+        assertEquals(0,provider.writes);assertEquals(backups+1,storage.list().length);
+        boolean found=false;for(File copy:storage.list())if(storage.same(damaged,Storage.readZipUnchecked(new FileInputStream(copy))))found=true;
+        assertTrue("Conservar copia exacta del borrador anterior",found);
+        a.finish();idle();MainActivity reopened=Robolectric.buildActivity(MainActivity.class).setup().get();
+        java.lang.reflect.Field work=MainActivity.class.getDeclaredField("work");work.setAccessible(true);assertTrue(storage.same(NEXT,(Config)work.get(reopened)));
+    }
+
+    @Test public void validZipMergeRemainsAvailableAndDoesNotChangeLinkedFiles()throws Exception{
+        provider.seed();
+        Config added=new Config("<ruleList><emulator name=\"RX_FIXTURE\"><rule type=\"androidpackage\"><entry>com.example.emu/.Play</entry></rule></emulator></ruleList>","<systemList/>");
+        assertTrue(added.validate().detail(),added.validate().ok());
+        Doc zip=provider.addFile(ROOT,"merge.zip","");
+        try(FileOutputStream file=new FileOutputStream(zip.file)){Storage.writeZip(added,file);}
+        MainActivity a=Robolectric.buildActivity(MainActivity.class).setup().get();
+        java.lang.reflect.Method method=MainActivity.class.getDeclaredMethod("loadFolder",Uri.class);method.setAccessible(true);method.invoke(a,child);
+        waitDialog("Vincular carpeta").getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();
+        Uri zipUri=DocumentsContract.buildDocumentUriUsingTree(root,zip.id);
+        a.onActivityResult(11,Activity.RESULT_OK,new Intent().setData(zipUri));
+        AlertDialog choices=waitDialog("Configuración descargada / importada");
+        assertEquals("Conservar y añadir",choices.getButton(DialogInterface.BUTTON_POSITIVE).getText().toString());
+        assertEquals("Abrir copia entera",choices.getButton(DialogInterface.BUTTON_NEUTRAL).getText().toString());
+        choices.getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();
+        Config draft=Storage.readZip(new FileInputStream(new File(a.getFilesDir(),"draft.zip")));
+        assertEquals(Collections.singletonList("com.example.emu/.Play"),draft.emulatorEntries().get("RX_FIXTURE"));
+        assertTrue(storage.same(OLD,storage.load(child)));
+        assertEquals(0,provider.writes);
+    }
+
 }

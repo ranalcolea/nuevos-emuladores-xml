@@ -219,11 +219,16 @@ public final class Storage {
         String a=null,b=null;int entries=0,total=0;
         try(ZipInputStream z=new ZipInputStream(in)){ZipEntry e;while((e=z.getNextEntry())!=null){
             if(++entries>30)throw new IOException("Demasiadas entradas");
-            ByteArrayOutputStream o=new ByteArrayOutputStream();byte[] buf=new byte[8192];int n;
-            while((n=z.read(buf))!=-1){total+=n;if(total>Config.LIMIT*2+65536||o.size()+n>Config.LIMIT)throw new IOException("ZIP demasiado grande");o.write(buf,0,n);}
-            String text=Config.decode(o.toByteArray());
-            if(Config.RULES.equals(e.getName())){if(a!=null)throw new IOException("Regla duplicada en ZIP");a=text;}
-            if(Config.SYSTEMS.equals(e.getName())){if(b!=null)throw new IOException("Sistema duplicado en ZIP");b=text;}
+            boolean isRules=Config.RULES.equals(e.getName()),isSystems=Config.SYSTEMS.equals(e.getName());
+            boolean wanted=isRules||isSystems;
+            if(wanted&&e.isDirectory())throw new IOException("El XML del ZIP no puede ser una carpeta");
+            if(isRules&&a!=null)throw new IOException("Regla duplicada en ZIP");
+            if(isSystems&&b!=null)throw new IOException("Sistema duplicado en ZIP");
+            ByteArrayOutputStream o=wanted?new ByteArrayOutputStream():null;byte[] buf=new byte[8192];int n,size=0;
+            // Do not decode unrelated metadata as UTF-8 XML, but count all inflated bytes.
+            while((n=z.read(buf))!=-1){total+=n;size+=n;if(total>Config.LIMIT*2+65536||size>Config.LIMIT)throw new IOException("ZIP demasiado grande");if(wanted)o.write(buf,0,n);}
+            if(isRules)a=Config.decode(o.toByteArray());
+            if(isSystems)b=Config.decode(o.toByteArray());
             z.closeEntry();
         }}
         if(a==null||b==null)throw new IOException("El ZIP debe contener los dos XML en la raíz");

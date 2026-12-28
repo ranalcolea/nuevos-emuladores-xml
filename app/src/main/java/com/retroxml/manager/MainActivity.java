@@ -109,7 +109,7 @@ public class MainActivity extends Activity {
         root.setOnApplyWindowInsetsListener((v,in)->{v.setPadding(0,in.getSystemWindowInsetTop(),0,in.getSystemWindowInsetBottom());return in;});
         LinearLayout banner=new LinearLayout(this);banner.setGravity(Gravity.CENTER_VERTICAL);banner.setPadding(dp(16),dp(12),dp(16),dp(12));banner.setBackground(box(0xff171831,0,0));root.addView(banner,new LinearLayout.LayoutParams(-1,-2));
         ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.esde_logo);logo.setContentDescription("Logo ES-DE");banner.addView(logo,new LinearLayout.LayoutParams(dp(54),dp(54)));
-        LinearLayout title=new LinearLayout(this);title.setOrientation(1);title.setPadding(dp(12),0,0,0);title.addView(text("RETRO XML",24,PINK,true));title.addView(text("ES-DE · 1.6",12,TEAL,true));banner.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        LinearLayout title=new LinearLayout(this);title.setOrientation(1);title.setPadding(dp(12),0,0,0);title.addView(text("RETRO XML",24,PINK,true));title.addView(text("ES-DE · 1.7",12,TEAL,true));banner.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         bar=new LinearLayout(this);bar.setPadding(dp(7),dp(7),dp(7),dp(7));
         for(String p:new String[]{"Inicio","Detectar","Editar","Copias"}){TextView b=text(p.equals("Detectar")?"Emuladores":p,12,p.equals(page)?TEAL:MUTED,true);b.setGravity(Gravity.CENTER);b.setMinHeight(dp(45));b.setBackground(box(p.equals(page)?0xff24354b:CARD,p.equals(page)?TEAL:0xff35405e,7));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(45),1);lp.setMargins(dp(2),0,dp(2),0);bar.addView(b,lp);b.setOnClickListener(v->navigate(p));}
         root.addView(bar,new LinearLayout.LayoutParams(-1,-2));scroll=new ScrollView(this);scroll.setFillViewport(true);body=new LinearLayout(this);body.setOrientation(1);body.setPadding(dp(15),dp(10),dp(15),dp(24));scroll.addView(body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));setContentView(root);root.requestApplyInsets();
@@ -524,7 +524,26 @@ public class MainActivity extends Activity {
     private void download(SourceSpec spec,String token){async("Descargando configuración",()->spec.download(token),this::offerImport);}
     private void offerImport(Config c)throws Exception{
         Config sanitized=c.cleanEmptySystems();int blanks=c.emptySystems();Config.Report r=sanitized.validate();if(!r.ok())throw new IOException(r.detail());
-        Config.Merge m=work.merge(sanitized);new AlertDialog.Builder(this).setTitle("Configuración descargada / importada").setMessage(r.summary()+(blanks>0?"\nLimpiados "+blanks+" bloques vacíos.":"")+"\n\n"+m.summary()+"\n\nConservar actuales mezcla sin sustituir comandos en conflicto. Abrir la copia entera reemplaza solo el borrador, no la carpeta.").setPositiveButton("Conservar y añadir",(d,w)->{try{draft(m.config,"Fusión de catálogo (borrador)");render("Inicio");}catch(Exception e){error(e);}}).setNeutralButton("Abrir copia entera",(d,w)->confirm("Reemplazar borrador","El catálogo actual no se eliminará del dispositivo. Puedes guardar copia primero.",()->{try{storage.snapshot(work);draft(sanitized,"Perfil importado (borrador)");render("Inicio");}catch(Exception e){error(e);}})).setNegativeButton("Cancelar",null).show();
+        Config previous=work;
+        Config.Merge merge=null;String reason="";
+        Config.Report local=previous.validate();
+        if(!local.ok())reason="El borrador actual contiene errores. No puede fusionarse hasta corregirlos.";
+        else try{merge=previous.merge(sanitized);}catch(Exception e){reason="No se pueden fusionar estos catálogos: "+(e.getMessage()==null?"resultado no válido":e.getMessage());}
+        final Config.Merge available=merge;
+        Runnable replace=()->confirm("Reemplazar borrador","Se guardará automáticamente una copia exacta del borrador anterior. Los XML de la carpeta ES-DE no cambiarán hasta que confirmes Guardar cambios.",()->{
+            try{storage.snapshot(work);draft(sanitized,"Perfil importado (borrador)");render("Inicio");}catch(Exception e){error(e);}
+        });
+        String summary=r.summary()+(blanks>0?"\nLimpiados "+blanks+" bloques vacíos.":"")+"\n\n";
+        AlertDialog.Builder choices=new AlertDialog.Builder(this).setTitle("Configuración descargada / importada").setNegativeButton("Cancelar",null);
+        if(available==null){
+            choices.setMessage(summary+reason+"\n\nPuedes abrir la copia válida como borrador. Se conservará una copia del borrador anterior.")
+                .setPositiveButton("Abrir copia entera",(d,w)->replace.run());
+        }else{
+            choices.setMessage(summary+available.summary()+"\n\nConservar actuales mezcla sin sustituir comandos en conflicto. Abrir la copia entera reemplaza solo el borrador, no la carpeta.")
+                .setPositiveButton("Conservar y añadir",(d,w)->{try{draft(available.config,"Fusión de catálogo (borrador)");render("Inicio");}catch(Exception e){error(e);}})
+                .setNeutralButton("Abrir copia entera",(d,w)->replace.run());
+        }
+        choices.show();
     }
     @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(result!=RESULT_OK||data==null||data.getData()==null)return;Uri u=data.getData();
         try{

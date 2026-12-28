@@ -4,3 +4,4 @@ ec17a563af72f2a472590de4fd7b9d7f7a7bfe870e5a40e6648f8f059ff634ec  RetroXML-Gener
 5e71787663ef49f3666dc7ff07910600ef06daccc510deb1086e5aadbaaa14c1  RetroXML-Generico-1.4.apk
 6c5fe4ab4241dbf245f71d98ffadc29e89fcdedadd16578db36513e4ad3d8c9f  RetroXML-Generico-1.5.apk
 b293b4cbb1a5af9a1804ad833c8f5ca7ca7781c0db2032bbe78642d943601397  RetroXML-Generico-1.6.apk
+cbabd044c171768991d6d2266595a763b56f760cf3adc0936bf0bf16de93ed79  RetroXML-Generico-1.7.apk

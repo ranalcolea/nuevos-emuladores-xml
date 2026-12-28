@@ -1,3 +1,9 @@
+# Validación 1.7 — importar configuraciones y recuperar borradores
+- Reproducido en 1.6: un borrador XML truncado impedía abrir la copia válida que debía repararlo. La fusión ya no es obligatoria: se ofrece abrir la copia íntegra aunque el borrador esté dañado, previa confirmación y respaldo exacto. Cancelar mantiene el borrador, y ES-DE queda intacto hasta guardar explícitamente.
+- Dos recorridos mediante el resultado del selector ZIP y un proveedor SAF simulado: cancelar y reemplazar un borrador enlazado dañado, comprobar copia exacta y reabrir el borrador válido; fusionar una configuración válida manteniendo la carpeta y los archivos intactos.
+- Reproducido en 1.6: un ZIP con metadatos binarios ajenos fallaba al intentar decodificarlos como UTF-8. Solo se decodifican los dos XML exactos de la raíz; se mantienen los límites de entradas, tamaño por entrada y tamaño total, el rechazo de duplicados y la validación UTF-8 de los XML.
+- 86 pruebas JVM (48 configuración, 11 copias/ZIP, 27 reglas/variantes) y 48 pruebas Android simuladas (9 detector, 25 menús, 1 interoperabilidad XML, 13 SAF). Total: 134. Sin cambios en el detector ni en la generación de comandos. No es una comprobación en teléfono físico.
+
 # Validación 1.6 — destino SAF y guardado
 - 83 pruebas JVM (48 configuración, 8 copias/ZIP, 27 reglas/variantes) y 46 pruebas simuladas Android (9 detector, 25 menús, 1 interoperabilidad XML, 11 SAF con proveedor de documentos simulado y ficheros temporales).
 - Si se selecciona ES-DE en vez de custom_systems, se ofrece abrir la subcarpeta correcta antes de escribir; no se inicializa la raíz ES-DE. El destino exacto se muestra en Inicio y en las confirmaciones. Los XML existentes de una carpeta alternativa se pueden abrir deliberadamente.
