@@ -48,6 +48,30 @@ public class ConfigTest{
     blocked=false;try{SourceSpec.https("No","http://example.org/a.xml","https://example.org/b.xml");}catch(Exception e){blocked=true;}check(blocked,"Rechaza HTTP");
     blocked=false;try{SourceSpec.https("No","https://user:pass@example.org/a.xml","https://example.org/b.xml");}catch(Exception e){blocked=true;}check(blocked,"No guarda credenciales en URLs");
     Config duplicated=c.duplicateSystem("psp","psp-copy","PSP copia");check(duplicated.commandsFor("psp-copy").equals(c.commandsFor("psp"))&&duplicated.systemMetadata("psp-copy")[2].equals("%ROMPATH%/psp-copy"),"Duplica todos los comandos y define nueva ruta");
+    for(String id:new String[]{"pcfx","xbox360"}){
+       String[] m=c.systemMetadata(id);Config changed=c.editSystem(id,id,m[1]+" editado",m[2],m[3],m[4],m[5]);
+       String[] updated=changed.systemMetadata(id);check(updated[1].equals(m[1]+" editado")&&updated[2].equals(m[2])&&updated[3].equals(m[3])&&changed.commandsFor(id).equals(c.commandsFor(id)),"Permite editar "+id+" sin tocar extensiones de catálogo");
+       check(c.editSystem(id,m[0],m[1],m[2],m[3],m[4],m[5])==c,"No reescribe "+id+" sin cambios");
+    }
+    Config legacy=new Config(c.rules,"<systemList><system><name>console ++</name><fullname>Consola</fullname><path>/storage/TEST/roms</path><extension>.xiso.iso CUE .</extension><command label='Duplicado'>abc</command><command label='Duplicado'>def</command><!-- nota --></system></systemList>");
+    String[] l=legacy.systemMetadata("console ++");
+    Config legacyEdited=legacy.editSystem(l[0],l[0],"Nombre nuevo",l[2],l[3],l[4],l[5]);
+    check(legacyEdited.systemMetadata(l[0])[2].equals(l[2])&&legacyEdited.systemMetadata(l[0])[3].equals(l[3])&&legacyEdited.systemMetadata(l[0])[4].isEmpty()&&legacyEdited.systemMetadata(l[0])[5].isEmpty()&&legacyEdited.systems.contains("<!-- nota -->"),"Conserva ruta absoluta, identificador legado, campos ausentes y extensiones");
+    check(legacyEdited.commandsFor(l[0]).equals(legacy.commandsFor(l[0])),"Editar nombre no cambia comandos existentes");
+    Config legacyCommand=legacy.replaceCommand(l[0],0,"Duplicado","nuevo",false);
+    check(legacyCommand.commandsFor(l[0]).get(0).equals("Duplicado\nnuevo")&&legacyCommand.commandsFor(l[0]).get(1).equals("Duplicado\ndef"),"Permite editar comando con etiqueta repetida preexistente");
+    check(legacy.replaceCommand(l[0],0,"Duplicado","abc",false)==legacy,"Aceptar comando sin cambios no reescribe");
+    check(legacy.duplicateSystem(l[0],"console ++-copia","Copia").commandsFor("console ++-copia").equals(legacy.commandsFor(l[0])),"Duplica identificador legado con espacios y signos");
+    check(c.createSystem("Consola ++","Consola","/storage/TEST/roms",".xiso.iso .","","","","PLACEHOLDER %ROM%").systemMetadata("Consola ++")[3].equals(".xiso.iso ."),"Admite extensiones compuestas, carpeta y ruta absoluta al crear");
+    String[] badMetadata=l.clone();blocked=false;try{legacy.editSystem(l[0],l[0],l[1],"/storage/../oops",l[3],l[4],l[5]);}catch(Exception e){blocked=true;}check(blocked,"Rechaza nueva ruta con directorios superiores");
+    blocked=false;try{legacy.editSystem(l[0],l[0],l[1],l[2],l[3]+" <mal>",l[4],l[5]);}catch(Exception e){blocked=true;}check(blocked,"Rechaza extensión nueva inválida aunque existan legadas");
+    check(legacy.editSystem(l[0],l[0],l[1],l[2],l[3]+" .iso",l[4],l[5]).systemMetadata(l[0])[3].contains("CUE"),"Conserva token legado al añadir extensión válida");
+    check(c.replaceEntries("EDEN",c.emulatorEntries().get("EDEN"))==c,"Aceptar regla sin cambios conserva bytes");
+    blocked=false;try{c.createRule("VACIA",Collections.singletonList(" "));}catch(Exception e){blocked=true;}check(blocked,"No crea regla vacía");
+    Config twoBad=new Config("<ruleList>","<systemList>");
+    check(!twoBad.validate().ok()&&twoBad.validate().errors.size()==2&&twoBad.validate().detail().contains(Config.RULES)&&twoBad.validate().detail().contains(Config.SYSTEMS),"Diagnóstico nombra ambos XML dañados");
+    Config partial=new Config("<ruleList/>",twoBad.systems);
+    check(partial.validateDocument(true).ok()&&!partial.validateDocument(false).ok()&&!partial.validate().ok(),"Valida archivo individual sin declarar válido el par incompleto");
     System.out.println(n+" pruebas aprobadas");
  }
 }

@@ -45,7 +45,23 @@ public class MainActivity extends Activity {
         File dst=new File(getFilesDir(),name),tmp=new File(getFilesDir(),name+".tmp");
         try(FileOutputStream out=new FileOutputStream(tmp)){Storage.writeZip(c,out);out.getFD().sync();}if(!tmp.renameTo(dst))throw new IOException("No se pudo guardar borrador local");
     }
-    private void draft(Config c,String source)throws Exception{int blanks=c.emptySystems();c=c.cleanEmptySystems();if(blanks>0)source+=" · "+blanks+" bloque(s) vacío(s) limpiado(s)";if(!c.validate().ok())throw new IOException(c.validate().detail());saveLocal("draft.zip",c);work=c;activeSource=source;}
+    private void draft(Config c,String source)throws Exception{
+        Config.Report report=c.validate();if(!report.ok())throw new IOException(report.detail());
+        int blanks=c.emptySystems();if(blanks>0){c=c.cleanEmptySystems();source+=" · "+blanks+" bloque(s) vacío(s) limpiado(s)";}
+        saveLocal("draft.zip",c);work=c;activeSource=source;
+    }
+    private void acceptRaw(boolean rules,String xml)throws Exception{
+        Config next=new Config(rules?xml:work.rules,rules?work.systems:xml);Config.Report pair=next.validate();
+        if(pair.ok()){draft(next,"XML editado");render("Editar");msg("Cambios validados y guardados como borrador");return;}
+        Config.Report own=next.validateDocument(rules),other=next.validateDocument(!rules);
+        // Repair a pair of damaged files one at a time, without permitting an invalid ES-DE write.
+        if(own.ok()&&!other.ok()&&!work.validate().ok()){
+            confirm("Guardar corrección parcial","Este XML ya es válido. El otro todavía contiene errores. Se guardará solo un borrador local; no podrás aplicarlo a ES-DE hasta corregir ambos.\n\n"+other.detail(),()->{
+                try{saveLocal("draft.zip",next);work=next;activeSource="Borrador pendiente de corregir";render("Editar");msg("Corrige el otro XML");}catch(Exception e){error(e);}
+            });return;
+        }
+        throw new IOException(pair.detail());
+    }
     private int dp(float x){return (int)(getResources().getDisplayMetrics().density*x+.5f);}
     private GradientDrawable box(int bg,int stroke,int radius){GradientDrawable g=new GradientDrawable();g.setColor(bg);g.setCornerRadius(dp(radius));if(stroke!=0)g.setStroke(dp(1),stroke);return g;}
     private TextView text(String s,int size,int color,boolean bold){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);if(bold)t.setTypeface(Typeface.MONOSPACE,Typeface.BOLD);return t;}
@@ -55,7 +71,7 @@ public class MainActivity extends Activity {
     private void button(LinearLayout p,String title,int c,Runnable action){Button b=new Button(this);b.setAllCaps(false);b.setText(title);b.setTextColor(c);b.setTextSize(15);b.setTypeface(Typeface.MONOSPACE,Typeface.BOLD);b.setMinHeight(dp(48));b.setBackground(box(0xff202842,c,10));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(8);p.addView(b,lp);b.setOnClickListener(v->action.run());}
     private EditText field(LinearLayout p,String label,String value,boolean multi){p.addView(text(label,12,GOLD,true));EditText e=new EditText(this);e.setText(value);e.setTextColor(TEXT);e.setHintTextColor(MUTED);e.setTextSize(14);e.setSingleLine(!multi);if(multi){e.setMinLines(3);e.setMaxLines(9);e.setGravity(Gravity.TOP|Gravity.START);e.setTypeface(Typeface.MONOSPACE);}e.setPadding(dp(10),dp(9),dp(10),dp(9));e.setBackground(box(0xff101529,0xff3d4968,8));p.addView(e,new LinearLayout.LayoutParams(-1,-2));gap(p,9);return e;}
     private void msg(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
-    private void error(Exception e){new AlertDialog.Builder(this).setTitle("No se pudo completar").setMessage(String.valueOf(e.getMessage())).setPositiveButton("Cerrar",null).show();}
+    private void error(Exception e){new AlertDialog.Builder(this).setTitle("No se pudo completar").setMessage(e.getMessage()==null||e.getMessage().trim().isEmpty()?e.getClass().getSimpleName()+": revisa los datos de este formulario.":e.getMessage()).setPositiveButton("Cerrar",null).show();}
     private void searchableChoice(String title,List<String> items,java.util.function.IntConsumer chosen){
         LinearLayout panel=new LinearLayout(this);panel.setOrientation(1);panel.setPadding(dp(16),dp(8),dp(16),dp(8));
         EditText search=new EditText(this);search.setSingleLine(true);search.setHint("Buscar…");panel.addView(search);
@@ -77,7 +93,7 @@ public class MainActivity extends Activity {
         root.setOnApplyWindowInsetsListener((v,in)->{v.setPadding(0,in.getSystemWindowInsetTop(),0,in.getSystemWindowInsetBottom());return in;});
         LinearLayout banner=new LinearLayout(this);banner.setGravity(Gravity.CENTER_VERTICAL);banner.setPadding(dp(16),dp(12),dp(16),dp(12));banner.setBackground(box(0xff171831,0,0));root.addView(banner,new LinearLayout.LayoutParams(-1,-2));
         ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.esde_logo);logo.setContentDescription("Logo ES-DE");banner.addView(logo,new LinearLayout.LayoutParams(dp(54),dp(54)));
-        LinearLayout title=new LinearLayout(this);title.setOrientation(1);title.setPadding(dp(12),0,0,0);title.addView(text("RETRO XML",24,PINK,true));title.addView(text("ES-DE · 1.3",12,TEAL,true));banner.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        LinearLayout title=new LinearLayout(this);title.setOrientation(1);title.setPadding(dp(12),0,0,0);title.addView(text("RETRO XML",24,PINK,true));title.addView(text("ES-DE · 1.4",12,TEAL,true));banner.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         bar=new LinearLayout(this);bar.setPadding(dp(7),dp(7),dp(7),dp(7));
         for(String p:new String[]{"Inicio","Detectar","Editar","Copias"}){TextView b=text(p.equals("Detectar")?"Emuladores":p,12,p.equals(page)?TEAL:MUTED,true);b.setGravity(Gravity.CENTER);b.setMinHeight(dp(45));b.setBackground(box(p.equals(page)?0xff24354b:CARD,p.equals(page)?TEAL:0xff35405e,7));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(45),1);lp.setMargins(dp(2),0,dp(2),0);bar.addView(b,lp);b.setOnClickListener(v->navigate(p));}
         root.addView(bar,new LinearLayout.LayoutParams(-1,-2));scroll=new ScrollView(this);scroll.setFillViewport(true);body=new LinearLayout(this);body.setOrientation(1);body.setPadding(dp(15),dp(10),dp(15),dp(24));scroll.addView(body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));setContentView(root);root.requestApplyInsets();
@@ -306,7 +322,7 @@ public class MainActivity extends Activity {
         Runnable refresh=()->{position.setText("Página "+(index[0]+1)+" de "+pages.size());ed.setText(pages.page(index[0]));ed.setSelection(0);ed.scrollTo(0,0);prev.setEnabled(index[0]>0);next.setEnabled(index[0]<pages.size()-1);};
         prev.setOnClickListener(v->{retain.run();index[0]--;refresh.run();});next.setOnClickListener(v->{retain.run();index[0]++;refresh.run();});refresh.run();
         button(body,"Ir a página",MUTED,()->{EditText number=new EditText(this);number.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);number.setText(Integer.toString(index[0]+1));new AlertDialog.Builder(this).setTitle("Página (1–"+pages.size()+")").setView(number).setPositiveButton("Ir",(d,w)->{try{int i=Integer.parseInt(number.getText().toString())-1;if(i<0||i>=pages.size())throw new IllegalArgumentException();retain.run();index[0]=i;refresh.run();}catch(Exception e){msg("Número de página no válido");}}).setNegativeButton("Cancelar",null).show();});
-        button(body,"Aceptar cambios",TEAL,()->{try{retain.run();String xml=pages.join();Config nextConfig=new Config(rules?xml:work.rules,rules?work.systems:xml);draft(nextConfig,"XML editado");render("Editar");msg("Cambios validados y guardados como borrador");}catch(Exception e){error(e);}});
+        button(body,"Aceptar cambios",TEAL,()->{try{retain.run();acceptRaw(rules,pages.join());}catch(Exception e){error(e);}});
         editGuard=()->{retain.run();return !initial.equals(pages.join());};button(body,"Cancelar",MUTED,()->navigate("Editar"));
     }
     private void catalogSearch(){try{

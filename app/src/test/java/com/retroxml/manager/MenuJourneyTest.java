@@ -79,5 +79,29 @@ public class MenuJourneyTest {
     @Test public void pageNavigationDoesNotChangeUneditedDocument(){
         click("Editar");xml(1);EditText ed=editor(a.getWindow().getDecorView());String original=ed.getText().toString();click("Siguiente");click("Anterior");assertEquals(original,ed.getText().toString());click("Aceptar cambios");has("Editar configuración");
     }
+    @Test public void editOfficialSystemWithLegacyExtensionAndReopenDraft() throws Exception{
+        com.retroxml.manager.Config original=new com.retroxml.manager.Config(com.retroxml.manager.Config.read(a.getAssets().open("catalog/es_find_rules.xml")),com.retroxml.manager.Config.read(a.getAssets().open("catalog/es_systems.xml")));
+        String[] before=original.systemMetadata("pcfx");
+        click("Editar");click("Sistemas y consolas");
+        AlertDialog chooser=ShadowAlertDialog.getLatestAlertDialog();EditText query=widget(chooser.getWindow().getDecorView(),EditText.class);query.setText("pcfx ·");idle();
+        ListView list=widget(chooser.getWindow().getDecorView(),ListView.class);int selected=-1;for(int j=0;j<list.getAdapter().getCount();j++)if(list.getAdapter().getItem(j).toString().startsWith("pcfx ·"))selected=j;assertTrue(selected>=0);
+        list.performItemClick(list.getAdapter().getView(selected,null,list),selected,selected);idle();option(0);
+        has("EDITAR SISTEMA");editor(a.getWindow().getDecorView()).setText("PC-FX editada");click("Aceptar edición");has("Editar configuración");
+        com.retroxml.manager.Config reopened=Storage.readZip(new java.io.FileInputStream(new java.io.File(a.getFilesDir(),"draft.zip")));
+        assertEquals("PC-FX editada",reopened.systemMetadata("pcfx")[1]);assertEquals(before[3],reopened.systemMetadata("pcfx")[3]);assertEquals(original.commandsFor("pcfx"),reopened.commandsFor("pcfx"));assertEquals(original.rules,reopened.rules);
+    }
+    @Test public void repairTwoDamagedXmlOneAtATimeWithoutAllowingInvalidPair() throws Exception{
+        java.lang.reflect.Field field=MainActivity.class.getDeclaredField("work");field.setAccessible(true);field.set(a,new com.retroxml.manager.Config("<ruleList>","<systemList>"));
+        click("Editar");xml(0);editor(a.getWindow().getDecorView()).setText("<ruleList/>");click("Aceptar cambios");
+        AlertDialog partial=ShadowAlertDialog.getLatestAlertDialog();assertEquals("Guardar corrección parcial",String.valueOf(org.robolectric.Shadows.shadowOf(partial).getTitle()));
+        partial.getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();has("Editar configuración");
+        com.retroxml.manager.Config draft=Storage.readZipUnchecked(new java.io.FileInputStream(new java.io.File(a.getFilesDir(),"draft.zip")));
+        assertTrue(draft.validateDocument(true).ok());assertFalse(draft.validate().ok());
+        try{new Storage(a).commit(android.net.Uri.parse("content://example.invalid/tree/draft"),draft,draft);fail("No puede escribir un par XML incompleto");}catch(java.io.IOException expected){assertTrue(expected.getMessage().contains("es_systems.xml"));}
+        a.finish();idle();a=Robolectric.buildActivity(MainActivity.class).setup().get();
+        has("Tu configuración ES-DE");click("Editar");
+        xml(1);editor(a.getWindow().getDecorView()).setText("<systemList/>");click("Aceptar cambios");has("Editar configuración");
+        com.retroxml.manager.Config repaired=Storage.readZip(new java.io.FileInputStream(new java.io.File(a.getFilesDir(),"draft.zip")));assertTrue(repaired.validate().ok());assertEquals("<ruleList/>",repaired.rules);
+    }
     @Test public void managerOpensSystemChooser(){click("Editar");click("Sistemas y consolas");assertNotNull(ShadowAlertDialog.getLatestAlertDialog());ShadowAlertDialog.getLatestAlertDialog().getButton(DialogInterface.BUTTON_NEGATIVE).performClick();idle();has("Editar configuración");}
 }
