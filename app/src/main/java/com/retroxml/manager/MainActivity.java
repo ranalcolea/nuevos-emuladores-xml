@@ -21,7 +21,7 @@ public class MainActivity extends Activity {
     private static final int FOLDER=10,IMPORT=11,EXPORT=12,ROM=13;
     private LinearLayout root,body,bar; private ScrollView scroll;
     private Config work,base;private Uri directory,testRom;private String folderLabel="";private Storage storage;private Detector detector;
-    private File exportFile;private Detector.App currentApp;private Detector.Candidate currentCandidate;
+    private String pendingExportName="",pendingExportHash="";private Detector.App currentApp;private Detector.Candidate currentCandidate;
     private String currentPage="Inicio",testState="Pendiente · no probado",testRomDisplay="";private boolean launchPending=false;private String testedKey="",pendingKey="";
     private EditText ruleField,labelField,cmdField,rawPath;private TextView testLabel;
     private java.util.function.BooleanSupplier editGuard=()->false;
@@ -46,7 +46,12 @@ public class MainActivity extends Activity {
             }
             if(directory!=null&&base!=null&&getPreferences(0).getString("baseHash","").isEmpty())rememberFolder(directory,folderLabel,base);
         }catch(Exception e){error(e);}
-        render("Inicio");
+        if(state!=null){pendingExportName=state.getString("exportName","");pendingExportHash=state.getString("exportHash","");}
+        render(pendingExportName.isEmpty()?"Inicio":"Copias");
+    }
+    @Override protected void onSaveInstanceState(Bundle state){
+        super.onSaveInstanceState(state);
+        if(!pendingExportName.isEmpty()){state.putString("exportName",pendingExportName);state.putString("exportHash",pendingExportHash);}
     }
     private Config readLocal(String name)throws Exception{return Storage.readZip(new FileInputStream(new File(getFilesDir(),name)));}
     private static String baseHash(Config c)throws Exception{
@@ -109,7 +114,7 @@ public class MainActivity extends Activity {
         root.setOnApplyWindowInsetsListener((v,in)->{v.setPadding(0,in.getSystemWindowInsetTop(),0,in.getSystemWindowInsetBottom());return in;});
         LinearLayout banner=new LinearLayout(this);banner.setGravity(Gravity.CENTER_VERTICAL);banner.setPadding(dp(16),dp(12),dp(16),dp(12));banner.setBackground(box(0xff171831,0,0));root.addView(banner,new LinearLayout.LayoutParams(-1,-2));
         ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.esde_logo);logo.setContentDescription("Logo ES-DE");banner.addView(logo,new LinearLayout.LayoutParams(dp(54),dp(54)));
-        LinearLayout title=new LinearLayout(this);title.setOrientation(1);title.setPadding(dp(12),0,0,0);title.addView(text("RETRO XML",24,PINK,true));title.addView(text("ES-DE · 1.8",12,TEAL,true));banner.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        LinearLayout title=new LinearLayout(this);title.setOrientation(1);title.setPadding(dp(12),0,0,0);title.addView(text("RETRO XML",24,PINK,true));title.addView(text("ES-DE · 1.9",12,TEAL,true));banner.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         bar=new LinearLayout(this);bar.setPadding(dp(7),dp(7),dp(7),dp(7));
         for(String p:new String[]{"Inicio","Detectar","Editar","Copias"}){TextView b=text(p.equals("Detectar")?"Emuladores":p,12,p.equals(page)?TEAL:MUTED,true);b.setGravity(Gravity.CENTER);b.setMinHeight(dp(45));b.setBackground(box(p.equals(page)?0xff24354b:CARD,p.equals(page)?TEAL:0xff35405e,7));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(45),1);lp.setMargins(dp(2),0,dp(2),0);bar.addView(b,lp);b.setOnClickListener(v->navigate(p));}
         root.addView(bar,new LinearLayout.LayoutParams(-1,-2));scroll=new ScrollView(this);scroll.setFillViewport(true);body=new LinearLayout(this);body.setOrientation(1);body.setPadding(dp(15),dp(10),dp(15),dp(24));scroll.addView(body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));setContentView(root);root.requestApplyInsets();
@@ -490,7 +495,27 @@ public class MainActivity extends Activity {
     }
     private void pick(int code,String type){Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType(type).addCategory(Intent.CATEGORY_OPENABLE);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);startActivityForResult(i,code);}
     private void exportConfig(Config c){async("Preparando ZIP",()->storage.snapshot(c),this::exportBackup);}
-    private void exportBackup(File f){exportFile=f;Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/zip").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"RetroXML-"+f.getName());startActivityForResult(i,EXPORT);}
+    private void exportBackup(File f){
+        try{
+            String name=f.getName(),hash=Storage.exportHash(storage.exportBytes(name));
+            pendingExportName=name;pendingExportHash=hash;
+            Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/zip").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"RetroXML-"+name);
+            startActivityForResult(i,EXPORT);
+        }catch(Exception e){pendingExportName="";pendingExportHash="";error(e);}
+    }
+    private void completeExport(int result,Intent data){
+        String name=pendingExportName,hash=pendingExportHash;pendingExportName="";pendingExportHash="";
+        if(result!=RESULT_OK)return;
+        if(data==null||data.getData()==null||name.isEmpty()||hash.isEmpty()){error(new IOException("No se pudo recuperar la copia seleccionada. Vuelve a elegirla en Copias."));return;}
+        Uri destination=data.getData();
+        async("Guardando ZIP",()->{
+            byte[] bytes=storage.exportBytes(name);
+            if(!hash.equals(Storage.exportHash(bytes)))throw new IOException("La copia seleccionada ha cambiado. Vuelve a elegirla en Copias.");
+            // Only open the user-selected destination after confirming the exact local backup.
+            try(OutputStream out=getContentResolver().openOutputStream(destination,"rwt")){if(out==null)throw new IOException("No se pudo guardar");out.write(bytes);}
+            return true;
+        },x->msg("Copia ZIP guardada"));
+    }
     private List<SourceSpec> sources(){
         List<SourceSpec> result=new ArrayList<>();try{org.json.JSONArray a=new org.json.JSONArray(getPreferences(0).getString("sources","[]"));for(int i=0;i<a.length();i++){org.json.JSONObject x=a.getJSONObject(i);result.add(x.optString("repo").isEmpty()?SourceSpec.https(x.getString("name"),x.getString("rules"),x.getString("systems")):SourceSpec.github(x.getString("name"),x.getString("repo"),x.getString("ref"),x.optString("folder")));}}catch(Exception ignored){}return result;
     }
@@ -546,12 +571,12 @@ public class MainActivity extends Activity {
         }
         choices.show();
     }
-    @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(result!=RESULT_OK||data==null||data.getData()==null)return;Uri u=data.getData();
+    @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request==EXPORT){completeExport(result,data);return;}if(result!=RESULT_OK||data==null||data.getData()==null)return;Uri u=data.getData();
         try{
             if(request==FOLDER){int flags=data.getFlags()&(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);getContentResolver().takePersistableUriPermission(u,flags);loadFolder(u);}
             else if(request==IMPORT)async("Leyendo ZIP",()->Storage.readZip(getContentResolver().openInputStream(u)),this::offerImport);
             else if(request==ROM){testRom=u;testRomDisplay=displayName(u);refreshTestStatus();msg("ROM seleccionada: "+testRomDisplay);/* Don't recreate wizard or lose edited command. */}
-            else if(request==EXPORT&&exportFile!=null){File f=exportFile;async("Exportando copia",()->{try(InputStream in=new FileInputStream(f);OutputStream out=getContentResolver().openOutputStream(u,"rwt")){if(out==null)throw new IOException("No se pudo guardar");byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1)out.write(b,0,n);}return true;},x->msg("Copia ZIP guardada"));}
+
         }catch(Exception e){error(e);}
     }
 }

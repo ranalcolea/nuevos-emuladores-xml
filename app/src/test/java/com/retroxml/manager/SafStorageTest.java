@@ -225,4 +225,75 @@ public class SafStorageTest {
         assertEquals(0,provider.writes);
     }
 
+    private android.view.View named(android.view.View v,String label){
+        if(v instanceof android.widget.TextView&&label.equals(((android.widget.TextView)v).getText().toString()))return v;
+        if(v instanceof android.view.ViewGroup){android.view.ViewGroup g=(android.view.ViewGroup)v;for(int i=0;i<g.getChildCount();i++){android.view.View match=named(g.getChildAt(i),label);if(match!=null)return match;}}
+        return null;
+    }
+    private void beginExport(MainActivity a,File backup)throws Exception{
+        android.view.View page=named(a.getWindow().getDecorView(),"Copias");assertNotNull(page);page.performClick();idle();
+        String date=new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm:ss",Locale.getDefault()).format(new Date(backup.lastModified()));
+        android.view.View row=named(a.getWindow().getDecorView(),date);assertNotNull(row);row.performClick();idle();
+        AlertDialog choices=waitDialog("Copia de seguridad");
+        choices.getListView().performItemClick(choices.getListView().getAdapter().getView(1,null,choices.getListView()),1,1);idle();
+        org.robolectric.shadows.ShadowActivity.IntentForResult next=org.robolectric.Shadows.shadowOf(a).getNextStartedActivityForResult();
+        assertNotNull(next);assertEquals(12,next.requestCode);assertEquals(Intent.ACTION_CREATE_DOCUMENT,next.intent.getAction());
+        assertEquals("RetroXML-"+backup.getName(),next.intent.getStringExtra(Intent.EXTRA_TITLE));
+    }
+    private MainActivity recreateWhilePickerOpen(org.robolectric.android.controller.ActivityController<MainActivity> controller){
+        Bundle state=new Bundle();controller.pause().saveInstanceState(state).stop().destroy();idle();
+        return Robolectric.buildActivity(MainActivity.class).create(state).start().restoreInstanceState(state).resume().visible().get();
+    }
+    @Test public void exportExactSelectedBackupAfterActivityRecreation()throws Exception{
+        File selected=storage.snapshot(OLD);selected.setLastModified(1000000000L);
+        File other=storage.snapshot(NEXT);other.setLastModified(2000000000L);
+        Doc target=provider.addFile(ROOT,"exported.zip","");Uri dst=DocumentsContract.buildDocumentUriUsingTree(root,target.id);
+        org.robolectric.android.controller.ActivityController<MainActivity> controller=Robolectric.buildActivity(MainActivity.class).setup();
+        beginExport(controller.get(),selected);MainActivity reopened=recreateWhilePickerOpen(controller);
+        reopened.onActivityResult(12,Activity.RESULT_OK,new Intent().setData(dst));
+        long end=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(8);
+        while(System.nanoTime()<end){idle();if(Arrays.equals(Files.readAllBytes(selected.toPath()),Files.readAllBytes(target.file.toPath())))break;Thread.sleep(25);}
+        assertArrayEquals("Debe exportar exactamente la copia elegida, no la más reciente",Files.readAllBytes(selected.toPath()),Files.readAllBytes(target.file.toPath()));
+        assertTrue(storage.same(OLD,Storage.readZip(new FileInputStream(target.file))));
+        assertTrue(storage.same(NEXT,Storage.readZip(new FileInputStream(other))));
+    }
+
+    @Test public void cancelExportThenSelectAnotherCopyDoesNotReuseFirst()throws Exception{
+        File first=storage.snapshot(OLD);first.setLastModified(1000000000L);
+        File second=storage.snapshot(NEXT);second.setLastModified(2000000000L);
+        Doc target=provider.addFile(ROOT,"second.zip","");Uri dst=DocumentsContract.buildDocumentUriUsingTree(root,target.id);
+        org.robolectric.android.controller.ActivityController<MainActivity> controller=Robolectric.buildActivity(MainActivity.class).setup();
+        beginExport(controller.get(),first);MainActivity reopened=recreateWhilePickerOpen(controller);
+        reopened.onActivityResult(12,Activity.RESULT_CANCELED,null);idle();assertEquals(0,provider.writes);
+        Bundle afterCancel=new Bundle();reopened.onSaveInstanceState(afterCancel);assertFalse(afterCancel.containsKey("exportName"));
+        beginExport(reopened,second);reopened.onActivityResult(12,Activity.RESULT_OK,new Intent().setData(dst));
+        long end=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(8);
+        while(System.nanoTime()<end){idle();if(Arrays.equals(Files.readAllBytes(second.toPath()),Files.readAllBytes(target.file.toPath())))break;Thread.sleep(25);}
+        assertArrayEquals(Files.readAllBytes(second.toPath()),Files.readAllBytes(target.file.toPath()));
+        assertEquals(1,provider.writes);assertTrue(storage.same(OLD,Storage.readZip(new FileInputStream(first))));
+    }
+    @Test public void changedOrMissingBackupCannotOverwriteSelectedDestination()throws Exception{
+        File selected=storage.snapshot(OLD);selected.setLastModified(1000000000L);
+        File other=storage.snapshot(NEXT);other.setLastModified(2000000000L);
+        Doc target=provider.addFile(ROOT,"existing.zip","existing bytes");Uri dst=DocumentsContract.buildDocumentUriUsingTree(root,target.id);
+        org.robolectric.android.controller.ActivityController<MainActivity> controller=Robolectric.buildActivity(MainActivity.class).setup();
+        beginExport(controller.get(),selected);MainActivity reopened=recreateWhilePickerOpen(controller);
+        Files.write(selected.toPath(),Files.readAllBytes(other.toPath()));
+        reopened.onActivityResult(12,Activity.RESULT_OK,new Intent().setData(dst));
+        AlertDialog error=waitDialog("No se pudo completar");
+        assertTrue(String.valueOf(org.robolectric.Shadows.shadowOf(error).getMessage()).contains("ha cambiado"));
+        assertEquals(0,provider.writes);assertEquals("existing bytes",new String(Files.readAllBytes(target.file.toPath()),StandardCharsets.UTF_8));
+        error.getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();
+        beginExport(reopened,other);assertTrue(other.delete());reopened.onActivityResult(12,Activity.RESULT_OK,new Intent().setData(dst));
+        error=waitDialog("No se pudo completar");assertTrue(String.valueOf(org.robolectric.Shadows.shadowOf(error).getMessage()).contains("no está disponible"));
+        assertEquals(0,provider.writes);assertEquals("existing bytes",new String(Files.readAllBytes(target.file.toPath()),StandardCharsets.UTF_8));
+    }
+    @Test public void backupExportDoesNotAcceptArbitraryFilePath()throws Exception{
+        File selected=storage.snapshot(OLD);
+        assertArrayEquals(Files.readAllBytes(selected.toPath()),storage.exportBytes(selected.getName()));
+        for(String bad:Arrays.asList("../"+selected.getName(),selected.getAbsolutePath(),"unknown.zip")){
+            try{storage.exportBytes(bad);fail("No puede leer un nombre de copia ajeno: "+bad);}catch(IOException expected){}
+        }
+    }
+
 }

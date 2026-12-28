@@ -1,3 +1,9 @@
+# Validación 1.9 — guardar copias ZIP tras recreación de Android
+- Reproducido en 1.8: al elegir Guardar ZIP en Copias y recrearse la actividad mientras el selector Android estaba abierto, el documento de destino quedaba vacío. El archivo seleccionado solo se conservaba en memoria.
+- Se guarda en el estado de la actividad el nombre y la huella SHA-256 de la copia exacta elegida. Al volver del selector se comprueba esa copia local (no se elige la última), antes de abrir el destino, y se limpia el estado pendiente también al cancelar. No se aceptan rutas externas ni archivos ajenos al directorio privado de copias.
+- Cuatro regresiones verificadas con el menú real de Copias, el resultado del selector, actividad Android recreada por Robolectric y proveedor SAF simulado: guardar exactamente la primera de dos copias, cancelar y elegir otra, rechazo de una copia cambiada o inexistente sin abrir el archivo de destino y rechazo de rutas no autorizadas.
+- 97 pruebas JVM (59 configuración y fuentes, 11 copias/ZIP, 27 reglas/variantes) y 53 pruebas Android simuladas (26 menús, 17 SAF, 9 detector, 1 interoperabilidad XML). Total: 150. Se conserva la firma y no se cambia el detector, el asistente de emuladores ni la escritura de XML externos. No es una comprobación en teléfono físico.
+
 # Validación 1.8 — fuentes GitHub genéricas
 - Reproducido: la rama inicial main era una suposición y el formulario rechazaba dejarla vacía. La API respondió 422 para main en un repositorio público con rama predeterminada master; HEAD devolvió el SHA correcto.
 - El campo vacío usa HEAD, que GitHub resuelve a un commit de la rama predeterminada. Se solicita la respuesta SHA de GitHub y se valida como 40 caracteres hexadecimales; los dos archivos se descargan fijados a ese SHA. No se buscan automáticamente otras ramas cuando una referencia explícita falla.

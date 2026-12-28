@@ -103,6 +103,18 @@ public final class Storage {
     }
     public File snapshot(Config c)throws Exception{return newBackup(c);}
     public File[] list(){File[] f=backups.listFiles((dir,name)->name.endsWith(".zip"));if(f==null)return new File[0];Arrays.sort(f,Comparator.comparingLong(File::lastModified).reversed());return f;}
+    /** Returns only a bounded, exact local backup selected by name; never a supplied path. */
+    byte[] exportBytes(String name)throws IOException{
+        if(name==null||!name.endsWith(".zip")||!name.equals(new File(name).getName()))throw new IOException("Selecciona de nuevo la copia ZIP.");
+        File f=new File(backups,name).getCanonicalFile();
+        if(!backups.getCanonicalFile().equals(f.getParentFile())||!name.equals(f.getName())||!f.isFile())throw new IOException("La copia seleccionada ya no está disponible.");
+        try(InputStream in=new FileInputStream(f);ByteArrayOutputStream out=new ByteArrayOutputStream()){
+            byte[] buf=new byte[8192];int n;
+            while((n=in.read(buf))!=-1){if(out.size()+n>Config.LIMIT*2+65536)throw new IOException("Copia ZIP demasiado grande");out.write(buf,0,n);}
+            return out.toByteArray();
+        }
+    }
+    static String exportHash(byte[] bytes)throws Exception{return java.util.Base64.getEncoder().encodeToString(java.security.MessageDigest.getInstance("SHA-256").digest(bytes));}
     public boolean pending(){return new File(state,"pending.txt").exists();}
     void textFile(File f,String s)throws Exception{File tmp=new File(f.getParentFile(),f.getName()+".tmp");try(FileOutputStream o=new FileOutputStream(tmp)){o.write(s.getBytes(StandardCharsets.UTF_8));o.getFD().sync();}if(!tmp.renameTo(f))throw new IOException("No se pudo guardar registro");}
     String readFile(File f)throws Exception{return Config.read(new FileInputStream(f));}
