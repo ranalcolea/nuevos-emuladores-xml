@@ -1,3 +1,9 @@
+# Validación 1.16 — distinguir copias simultáneas
+- Reproducido en 1.15: dos configuraciones distintas creadas en el mismo segundo mostraban botones idénticos en Copias, aunque el archivo asociado fuera diferente.
+- Cada fila incorpora una referencia corta del archivo. Si coincidieran incluso esas referencias, se incorpora el nombre completo. El orden de archivos con igual fecha es determinista. No se muestran directorios con nombre ZIP. La confirmación de restauración muestra el nombre exacto de la copia.
+- Tres regresiones simuladas: dos copias con igual fecha tienen controles distintos; cancelar la selección de una, exportar la otra y restaurar la correcta sin modificar los originales; dos referencias cortas iguales siguen diferenciándose y mantienen el orden. Las pruebas anteriores de copia, recuperación y SAF siguen pasando.
+- 108 pruebas JVM y 74 pruebas Android simuladas (41 menús, 23 SAF, 9 detector/partición, 1 interoperabilidad XML). Total: 182. No se modifica la identidad ni el contenido de ninguna copia existente. Mismo detector, firma, catálogo y escritura de ES-DE.
+
 # Validación 1.15 — perfiles SAF y normal de variantes exclusivas de RetroArch
 - Reproducido en 1.14: el asistente creaba una regla exclusiva para una variante de RetroArch conservando el núcleo, pero el contador y la conversión solo reconocían el nombre RETROARCH. La alternativa añadida quedaba fuera del perfil.
 - El contador y la conversión identifican la regla líder y verifican que sus componentes sean los tres RetroArch documentados en el catálogo oficial. Una regla integrada RETROARCH no definida en un overlay sigue siendo válida; una regla local definida con un componente diferente o mixto no se convierte. Se cambia exclusivamente el valor ROM autónomo e inequívoco, preservando reglas, núcleo, otros argumentos, etiquetas, comentarios y formato XML. Si el valor está dividido por marcas XML que no pueden conservarse, se rechaza la operación sin cambios. 

@@ -121,7 +121,7 @@ public class MainActivity extends Activity {
         root.setOnApplyWindowInsetsListener((v,in)->{v.setPadding(0,in.getSystemWindowInsetTop(),0,in.getSystemWindowInsetBottom());return in;});
         LinearLayout banner=new LinearLayout(this);banner.setGravity(Gravity.CENTER_VERTICAL);banner.setPadding(dp(16),dp(12),dp(16),dp(12));banner.setBackground(box(0xff171831,0,0));root.addView(banner,new LinearLayout.LayoutParams(-1,-2));
         ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.esde_logo);logo.setContentDescription("Logo ES-DE");banner.addView(logo,new LinearLayout.LayoutParams(dp(54),dp(54)));
-        LinearLayout title=new LinearLayout(this);title.setOrientation(1);title.setPadding(dp(12),0,0,0);title.addView(text("RETRO XML",24,PINK,true));title.addView(text("ES-DE · 1.15",12,TEAL,true));banner.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        LinearLayout title=new LinearLayout(this);title.setOrientation(1);title.setPadding(dp(12),0,0,0);title.addView(text("RETRO XML",24,PINK,true));title.addView(text("ES-DE · 1.16",12,TEAL,true));banner.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         bar=new LinearLayout(this);bar.setPadding(dp(7),dp(7),dp(7),dp(7));
         for(String p:new String[]{"Inicio","Detectar","Editar","Copias"}){TextView b=text(p.equals("Detectar")?"Emuladores":p,12,p.equals(page)?TEAL:MUTED,true);b.setGravity(Gravity.CENTER);b.setMinHeight(dp(45));b.setBackground(box(p.equals(page)?0xff24354b:CARD,p.equals(page)?TEAL:0xff35405e,7));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(45),1);lp.setMargins(dp(2),0,dp(2),0);bar.addView(b,lp);b.setOnClickListener(v->navigate(p));}
         root.addView(bar,new LinearLayout.LayoutParams(-1,-2));scroll=new ScrollView(this);scroll.setFillViewport(true);body=new LinearLayout(this);body.setOrientation(1);body.setPadding(dp(15),dp(10),dp(15),dp(24));scroll.addView(body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));setContentView(root);root.requestApplyInsets();
@@ -642,7 +642,8 @@ public class MainActivity extends Activity {
         if(storage.pending())button(body,"Recuperar escritura interrumpida",GOLD,this::recover);
         File[] files=storage.list();
         if(files.length==0)body.addView(text("Aún no tienes copias.",14,MUTED,false));
-        for(File f:files){button(body,new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm:ss",Locale.getDefault()).format(new Date(f.lastModified())),MUTED,()->new AlertDialog.Builder(this).setTitle("Copia de seguridad").setItems(new String[]{"Restaurar copia","Guardar ZIP"},(d,w)->{if(w==0)restoreBackup(f);else exportBackup(f);}).setNegativeButton("Cancelar",null).show());}
+        Map<String,String> labels=Storage.backupLabels(files);
+        for(File f:files){button(body,labels.get(f.getName()),MUTED,()->new AlertDialog.Builder(this).setTitle("Copia de seguridad").setItems(new String[]{"Restaurar copia","Guardar ZIP"},(d,w)->{if(w==0)restoreBackup(f);else exportBackup(f);}).setNegativeButton("Cancelar",null).show());}
     }
     private void restoreBackup(File selected){
         // A locally created backup can be a faithful copy of broken XML. Validate the ZIP
@@ -650,13 +651,13 @@ public class MainActivity extends Activity {
         async("Leyendo copia",()->Storage.readZipUnchecked(new ByteArrayInputStream(storage.exportBytes(selected.getName()))),copy->{
             Config.Report report=copy.validate();
             if(report.ok()){
-                confirm("Restaurar copia","Se conservará una copia del borrador anterior y se cargará esta configuración como borrador. Los XML de ES-DE no cambian hasta guardar.\n\n"+report.summary(),()->applyBackup(copy,true));
+                confirm("Restaurar copia","Copia: "+selected.getName()+"\n\nSe conservará una copia del borrador anterior y se cargará esta configuración como borrador. Los XML de ES-DE no cambian hasta guardar.\n\n"+report.summary(),()->applyBackup(copy,true));
             }else{
                 int count=Math.min(8,report.errors.size());String details=String.join("\n",report.errors.subList(0,count));
                 if(details.length()>1800)details=details.substring(0,1800)+"…";
                 if(report.errors.size()>count)details+="\nHay más errores. Consulta Editar → Herramientas → Validar XML.";
                 new AlertDialog.Builder(this).setTitle("Abrir copia para reparar")
-                    .setMessage("La copia contiene errores en los XML. Puedes abrirla tal cual para corregirlos. Se hará una copia exacta del borrador actual. No podrás aplicar los XML a ES-DE hasta que ambos sean válidos.\n\n"+details)
+                    .setMessage("Copia: "+selected.getName()+"\n\nLa copia contiene errores en los XML. Puedes abrirla tal cual para corregirlos. Se hará una copia exacta del borrador actual. No podrás aplicar los XML a ES-DE hasta que ambos sean válidos.\n\n"+details)
                     .setPositiveButton("Abrir para reparar",(d,w)->applyBackup(copy,false)).setNegativeButton("Cancelar",null).show();
             }
         });

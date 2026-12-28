@@ -102,7 +102,29 @@ public final class Storage {
         return f;
     }
     public File snapshot(Config c)throws Exception{return newBackup(c);}
-    public File[] list(){File[] f=backups.listFiles((dir,name)->name.endsWith(".zip"));if(f==null)return new File[0];Arrays.sort(f,Comparator.comparingLong(File::lastModified).reversed());return f;}
+    public File[] list(){
+        File[] files=backups.listFiles(f->f.isFile()&&f.getName().endsWith(".zip"));if(files==null)return new File[0];
+        Arrays.sort(files,Comparator.comparingLong(File::lastModified).reversed().thenComparing(File::getName,Comparator.reverseOrder()));return files;
+    }
+    /** A stable compact identity avoids showing two different backups as the same timestamp. */
+    static Map<String,String> backupLabels(File[] files){
+        java.text.SimpleDateFormat format=new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm:ss",Locale.getDefault());
+        Map<String,String> labels=new LinkedHashMap<>();Map<String,Integer> counts=new HashMap<>();
+        for(File f:files){
+            String name=f.getName(),ref=name;
+            if(name.matches("[0-9]+-[0-9a-f]{6}\\.zip"))ref=name.substring(name.length()-10,name.length()-4).toUpperCase(Locale.ROOT);
+            String label=format.format(new Date(f.lastModified()))+" · "+ref;
+            labels.put(name,label);counts.put(label,counts.getOrDefault(label,0)+1);
+        }
+        // Unlikely but possible: identical short IDs or a copied file with the same timestamp.
+        Set<String> used=new HashSet<>();
+        for(Map.Entry<String,String> e:labels.entrySet()){
+            String label=e.getValue();if(counts.get(label)>1)label+=" · "+e.getKey();
+            String distinct=label;int i=2;while(!used.add(distinct))distinct=label+" ("+(i++)+")";
+            e.setValue(distinct);
+        }
+        return labels;
+    }
     /** Returns only a bounded, exact local backup selected by name; never a supplied path. */
     byte[] exportBytes(String name)throws IOException{
         if(name==null||!name.endsWith(".zip")||!name.equals(new File(name).getName()))throw new IOException("Selecciona de nuevo la copia ZIP.");

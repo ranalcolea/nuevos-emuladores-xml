@@ -232,7 +232,7 @@ public class SafStorageTest {
     }
     private void beginExport(MainActivity a,File backup)throws Exception{
         android.view.View page=named(a.getWindow().getDecorView(),"Copias");assertNotNull(page);page.performClick();idle();
-        String date=new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm:ss",Locale.getDefault()).format(new Date(backup.lastModified()));
+        String date=Storage.backupLabels(storage.list()).get(backup.getName());
         android.view.View row=named(a.getWindow().getDecorView(),date);assertNotNull(row);row.performClick();idle();
         AlertDialog choices=waitDialog("Copia de seguridad");
         choices.getListView().performItemClick(choices.getListView().getAdapter().getView(1,null,choices.getListView()),1,1);idle();
@@ -301,7 +301,7 @@ public class SafStorageTest {
     }
     private void beginRestore(MainActivity a,File backup)throws Exception{
         clickLabel(a,"Copias");
-        String date=new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm:ss",Locale.getDefault()).format(new Date(backup.lastModified()));
+        String date=Storage.backupLabels(storage.list()).get(backup.getName());
         clickLabel(a,date);AlertDialog choices=waitDialog("Copia de seguridad");
         choices.getListView().performItemClick(choices.getListView().getAdapter().getView(0,null,choices.getListView()),0,0);idle();
     }
@@ -372,6 +372,48 @@ public class SafStorageTest {
         while(System.nanoTime()<end){idle();AlertDialog latest=ShadowAlertDialog.getLatestAlertDialog();if(latest!=null&&latest!=error&&"No se pudo completar".equals(String.valueOf(org.robolectric.Shadows.shadowOf(latest).getTitle()))){second=latest;break;}Thread.sleep(25);}
         assertNotNull(second);assertTrue(String.valueOf(org.robolectric.Shadows.shadowOf(second).getMessage()).contains("es_find_rules.xml"));
         assertTrue(storage.same(OLD,Storage.readZip(new FileInputStream(draft))));assertEquals(count,storage.list().length);assertEquals(0,provider.writes);assertTrue(storage.same(OLD,storage.load(child)));
+    }
+
+    private void backupButtons(android.view.View v,String date,List<String> labels){
+        if(v instanceof android.widget.Button){String value=((android.widget.Button)v).getText().toString();if(value.startsWith(date))labels.add(value);}
+        if(v instanceof android.view.ViewGroup){android.view.ViewGroup g=(android.view.ViewGroup)v;for(int i=0;i<g.getChildCount();i++)backupButtons(g.getChildAt(i),date,labels);}
+    }
+    @Test public void twoBackupsCreatedInSameSecondHaveDistinctVisibleRows()throws Exception{
+        File first=storage.snapshot(OLD),second=storage.snapshot(NEXT);
+        long stamp=1000000000L;assertTrue(first.setLastModified(stamp));assertTrue(second.setLastModified(stamp));
+        MainActivity a=Robolectric.buildActivity(MainActivity.class).setup().get();clickLabel(a,"Copias");
+        String date=new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm:ss",Locale.getDefault()).format(new Date(stamp));
+        List<String> rows=new ArrayList<>();backupButtons(a.getWindow().getDecorView(),date,rows);
+        assertEquals(2,rows.size());assertEquals("Dos configuraciones diferentes no pueden tener botones idénticos",2,new HashSet<>(rows).size());
+    }
+
+    @Test public void sameSecondRowsExportAndRestoreTheChosenSnapshots()throws Exception{
+        File first=storage.snapshot(OLD),second=storage.snapshot(NEXT);
+        long stamp=1000000000L;assertTrue(first.setLastModified(stamp));assertTrue(second.setLastModified(stamp));
+        MainActivity a=Robolectric.buildActivity(MainActivity.class).setup().get();
+        Doc target=provider.addFile(ROOT,"selected.zip","");Uri dst=DocumentsContract.buildDocumentUriUsingTree(root,target.id);
+        beginExport(a,second);a.onActivityResult(12,Activity.RESULT_CANCELED,null);idle();assertEquals(0,provider.writes);
+        beginExport(a,first);a.onActivityResult(12,Activity.RESULT_OK,new Intent().setData(dst));idle();
+        long end=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(8);
+        while(System.nanoTime()<end){idle();if(Arrays.equals(Files.readAllBytes(first.toPath()),Files.readAllBytes(target.file.toPath())))break;Thread.sleep(25);}
+        assertArrayEquals(Files.readAllBytes(first.toPath()),Files.readAllBytes(target.file.toPath()));assertEquals(1,provider.writes);
+        beginRestore(a,second);AlertDialog restore=waitDialog("Restaurar copia");
+        assertTrue(String.valueOf(org.robolectric.Shadows.shadowOf(restore).getMessage()).contains(second.getName()));
+        restore.getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();
+        assertTrue(storage.same(NEXT,Storage.readZip(new FileInputStream(new File(a.getFilesDir(),"draft.zip")))));
+        assertTrue(storage.same(OLD,Storage.readZip(new FileInputStream(first))));assertTrue(storage.same(NEXT,Storage.readZip(new FileInputStream(second))));
+    }
+    @Test public void identicalShortReferencesStillHaveStableUniqueLabels()throws Exception{
+        File first=new File(storage.backups,"1000000000-aabbcc.zip"),second=new File(storage.backups,"1000000001-aabbcc.zip");
+        try(FileOutputStream file=new FileOutputStream(first)){Storage.writeZip(OLD,file);}
+        try(FileOutputStream file=new FileOutputStream(second)){Storage.writeZip(NEXT,file);}
+        assertTrue(first.setLastModified(1000000000L));assertTrue(second.setLastModified(1000000000L));
+        assertTrue(new File(storage.backups,"not-a-backup.zip").mkdir());
+        File[] sorted=storage.list();assertArrayEquals(new File[]{second,first},sorted);
+        Map<String,String> labels=Storage.backupLabels(sorted);assertEquals(2,new HashSet<>(labels.values()).size());assertEquals(labels,Storage.backupLabels(storage.list()));
+        assertTrue(labels.get(first.getName()).contains(first.getName()));assertTrue(labels.get(second.getName()).contains(second.getName()));
+        MainActivity a=Robolectric.buildActivity(MainActivity.class).setup().get();clickLabel(a,"Copias");
+        assertNotNull(named(a.getWindow().getDecorView(),labels.get(first.getName())));assertNotNull(named(a.getWindow().getDecorView(),labels.get(second.getName())));
     }
 
 }
