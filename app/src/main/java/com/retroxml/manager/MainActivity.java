@@ -21,8 +21,8 @@ public class MainActivity extends Activity {
     private static final int FOLDER=10,IMPORT=11,EXPORT=12,ROM=13;
     private LinearLayout root,body,bar; private ScrollView scroll;
     private Config work,base;private Uri directory,testRom;private String folderLabel="";private Storage storage;private Detector detector;
-    private String pendingExportName="",pendingExportHash="";private Bundle pendingRomWizard;private Detector.App currentApp;private Detector.Candidate currentCandidate;
-    private String currentPage="Inicio",testState="Pendiente · no probado",testRomDisplay="";private boolean launchPending=false;private String testedKey="",pendingKey="";
+    private String pendingExportName="",pendingExportHash="";private Bundle pendingRomWizard,pendingLaunchWizard;private AlertDialog launchDialog;private Detector.App currentApp;private Detector.Candidate currentCandidate;
+    private String currentPage="Inicio",testState="Pendiente · no probado",testRomDisplay="";
     private EditText ruleField,labelField,cmdField,rawPath;private TextView testLabel;
     private java.util.function.BooleanSupplier editGuard=()->false;
     private String activeSource="Catálogo oficial incluido";private String preferredSystem="";
@@ -49,14 +49,16 @@ public class MainActivity extends Activity {
         if(state!=null){pendingExportName=state.getString("exportName","");pendingExportHash=state.getString("exportHash","");}
         render(pendingExportName.isEmpty()?"Inicio":"Copias");
         if(state!=null&&pendingExportName.isEmpty()){
-            Bundle romState=state.getBundle("romWizard");
-            if(romState!=null)restoreRomWizard(romState);
+            Bundle romState=state.getBundle("romWizard"),launchState=state.getBundle("launchWizard");
+            if(romState!=null){if(restoreExternalWizard(romState))pendingRomWizard=romState;}
+            else if(launchState!=null&&restoreExternalWizard(launchState)&&matchesLaunch(launchState))pendingLaunchWizard=launchState;
         }
     }
     @Override protected void onSaveInstanceState(Bundle state){
         super.onSaveInstanceState(state);
         if(!pendingExportName.isEmpty()){state.putString("exportName",pendingExportName);state.putString("exportHash",pendingExportHash);}
         if(pendingRomWizard!=null)state.putBundle("romWizard",new Bundle(pendingRomWizard));
+        if(pendingLaunchWizard!=null)state.putBundle("launchWizard",new Bundle(pendingLaunchWizard));
     }
     private Config readLocal(String name)throws Exception{return Storage.readZip(new FileInputStream(new File(getFilesDir(),name)));}
     private static String baseHash(Config c)throws Exception{
@@ -119,7 +121,7 @@ public class MainActivity extends Activity {
         root.setOnApplyWindowInsetsListener((v,in)->{v.setPadding(0,in.getSystemWindowInsetTop(),0,in.getSystemWindowInsetBottom());return in;});
         LinearLayout banner=new LinearLayout(this);banner.setGravity(Gravity.CENTER_VERTICAL);banner.setPadding(dp(16),dp(12),dp(16),dp(12));banner.setBackground(box(0xff171831,0,0));root.addView(banner,new LinearLayout.LayoutParams(-1,-2));
         ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.esde_logo);logo.setContentDescription("Logo ES-DE");banner.addView(logo,new LinearLayout.LayoutParams(dp(54),dp(54)));
-        LinearLayout title=new LinearLayout(this);title.setOrientation(1);title.setPadding(dp(12),0,0,0);title.addView(text("RETRO XML",24,PINK,true));title.addView(text("ES-DE · 1.11",12,TEAL,true));banner.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        LinearLayout title=new LinearLayout(this);title.setOrientation(1);title.setPadding(dp(12),0,0,0);title.addView(text("RETRO XML",24,PINK,true));title.addView(text("ES-DE · 1.12",12,TEAL,true));banner.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         bar=new LinearLayout(this);bar.setPadding(dp(7),dp(7),dp(7),dp(7));
         for(String p:new String[]{"Inicio","Detectar","Editar","Copias"}){TextView b=text(p.equals("Detectar")?"Emuladores":p,12,p.equals(page)?TEAL:MUTED,true);b.setGravity(Gravity.CENTER);b.setMinHeight(dp(45));b.setBackground(box(p.equals(page)?0xff24354b:CARD,p.equals(page)?TEAL:0xff35405e,7));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(45),1);lp.setMargins(dp(2),0,dp(2),0);bar.addView(b,lp);b.setOnClickListener(v->navigate(p));}
         root.addView(bar,new LinearLayout.LayoutParams(-1,-2));scroll=new ScrollView(this);scroll.setFillViewport(true);body=new LinearLayout(this);body.setOrientation(1);body.setPadding(dp(15),dp(10),dp(15),dp(24));scroll.addView(body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));setContentView(root);root.requestApplyInsets();
@@ -335,32 +337,34 @@ public class MainActivity extends Activity {
         };
         cmdField.addTextChangedListener(statusWatcher);ruleField.addTextChangedListener(statusWatcher);refreshTestStatus();
         button(c,"Seleccionar ROM local",TEAL,()->beginRomPicker(selected[0]<0?"":Config.systemId(systems.get(selected[0])),lastAuto[0],lastLabel[0],advanced.getVisibility()==View.VISIBLE));
-        button(c,"Probar el comando",GOLD,()->testLaunch(test));
+        button(c,"Probar el comando",GOLD,()->testLaunch(test,selected[0]<0?"":Config.systemId(systems.get(selected[0])),lastAuto[0],lastLabel[0],advanced.getVisibility()==View.VISIBLE));
         button(c,"Añadir a ES-DE",TEAL,()->{try{
             String id2=ruleField.getText().toString().trim(),label=labelField.getText().toString().trim(),command=cmdField.getText().toString().trim();
             if(selected[0]<0){msg("Elige primero el sistema");return;}
             if(command.isEmpty()){advanced.setVisibility(View.VISIBLE);msg("Elige el comando del catálogo o escribe uno manual");return;}
-            String sys=Config.systemId(systems.get(selected[0]));String verification=getPreferences(0).getBoolean("verified:"+testKey(candidate.component,command),false)?"Juego cargado en prueba local; falta probar desde ES-DE":"Comando no verificado";
+            String sys=Config.systemId(systems.get(selected[0]));String verification=isVerifiedCommand(candidate.component,command)?"Juego cargado en prueba local; falta probar desde ES-DE":"Comando no verificado";
             Config next=work.add(id2,candidate.component,sys,label,command);
             if(next==work){msg("Esta alternativa ya existe. No se ha duplicado.");render("Inicio");return;}
             confirm("Añadir alternativa","Sistema: "+sys+"\nEtiqueta: "+label+"\n"+candidate.component+"\n"+command+"\n\n"+verification+"\nSe guardará primero como borrador, sin tocar los originales.",()->{try{draft(next,"Emulador añadido al borrador");render("Inicio");}catch(Exception e){error(e);}});
         }catch(Exception e){error(e);}});
         editGuard=()->true;button(c,"Volver",MUTED,()->navigate("Detectar"));
     }
-    private void beginRomPicker(String system,String auto,String autoLabel,boolean advanced){
-        try{
-            Bundle saved=new Bundle();saved.putString("component",currentCandidate.component);saved.putString("appLabel",currentApp.label);
-            saved.putString("system",system);saved.putString("auto",auto);saved.putString("autoLabel",autoLabel);saved.putBoolean("advanced",advanced);
-            saved.putString("rule",ruleField.getText().toString());saved.putString("label",labelField.getText().toString());
-            saved.putString("command",cmdField.getText().toString());saved.putString("raw",rawPath.getText().toString());
-            saved.putString("rom",testRom==null?"":testRom.toString());saved.putString("romDisplay",testRomDisplay);
-            // Bound the saved-instance transaction; never put the XML or the ROM contents in it.
-            int chars=0;for(String key:saved.keySet()){Object val=saved.get(key);if(val instanceof String)chars+=((String)val).length();}
-            if(chars>32768)throw new IOException("El formulario es demasiado largo para conservarlo al abrir Archivos. Reduce el comando y vuelve a intentarlo.");
-            pendingRomWizard=saved;pick(ROM,"*/*");
-        }catch(Exception e){pendingRomWizard=null;error(e);}
+    private Bundle captureWizard(String system,String auto,String autoLabel,boolean advanced)throws IOException{
+        Bundle saved=new Bundle();saved.putString("component",currentCandidate.component);saved.putString("appLabel",currentApp.label);
+        saved.putString("system",system);saved.putString("auto",auto);saved.putString("autoLabel",autoLabel);saved.putBoolean("advanced",advanced);
+        saved.putString("rule",ruleField.getText().toString());saved.putString("label",labelField.getText().toString());
+        saved.putString("command",cmdField.getText().toString());saved.putString("raw",rawPath.getText().toString());
+        saved.putString("rom",testRom==null?"":testRom.toString());saved.putString("romDisplay",testRomDisplay);
+        // Bound the saved-instance transaction; never put the XML or the ROM contents in it.
+        int chars=0;for(String key:saved.keySet()){Object val=saved.get(key);if(val instanceof String)chars+=((String)val).length();}
+        if(chars>32768)throw new IOException("El formulario es demasiado largo para conservarlo durante la prueba. Reduce el comando y vuelve a intentarlo.");
+        return saved;
     }
-    private void restoreRomWizard(Bundle saved){
+    private void beginRomPicker(String system,String auto,String autoLabel,boolean advanced){
+        try{pendingRomWizard=captureWizard(system,auto,autoLabel,advanced);pick(ROM,"*/*");}
+        catch(Exception e){pendingRomWizard=null;error(e);}
+    }
+    private boolean restoreExternalWizard(Bundle saved){
         try{
             ComponentName component=ComponentName.unflattenFromString(saved.getString("component",""));
             if(component==null)throw new IOException("No se pudo recuperar el emulador seleccionado.");
@@ -381,10 +385,10 @@ public class MainActivity extends Activity {
             }
             String label=saved.getString("appLabel",String.valueOf(pm.getApplicationLabel(app)));
             wizard(new Detector.App(app,label,false),new Detector.Candidate(component.flattenToString(),"Actividad seleccionada anteriormente (sigue accesible)",0,false,false),saved);
-            if(!"Asistente".equals(currentPage))return;
-            pendingRomWizard=saved;
+            if(!"Asistente".equals(currentPage))return false;
             if(!old.isEmpty()&&testRom==null)msg("Vuelve a seleccionar la ROM anterior si quieres probarla.");
-        }catch(Exception e){pendingRomWizard=null;render("Inicio");info("Emulador no disponible","No se pudo recuperar la actividad elegida. Vuelve a detectarla; no se ha cambiado ningún XML.");}
+            return true;
+        }catch(Exception e){render("Inicio");info("Emulador no disponible","No se pudo recuperar la actividad elegida. Vuelve a detectarla; no se ha cambiado ningún XML.");return false;}
     }
     private static boolean isRomUri(Uri uri){return uri!=null&&"content".equals(uri.getScheme())&&uri.getAuthority()!=null&&!uri.getAuthority().isEmpty();}
     private void completeRomPicker(int result,Intent data){
@@ -403,10 +407,11 @@ public class MainActivity extends Activity {
         });
     }
     private String displayName(Uri u){try(Cursor c=getContentResolver().query(u,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){if(c!=null&&c.moveToFirst())return c.getString(0);}catch(Exception ignored){}return "Archivo seleccionado";}
-    private void testLaunch(TextView status){
+    private void testLaunch(TextView status,String system,String auto,String autoLabel,boolean advanced){
         try{
-            if(testRom==null)throw new IOException("Selecciona una ROM local de prueba.");
             String cmd=cmdField.getText().toString().trim(),key=ruleField.getText().toString().trim();
+            boolean romArgument=hasRomArgument(cmd);
+            if(romArgument&&testRom==null)throw new IOException("Selecciona una ROM local de prueba.");
             if(!key.equals(Config.firstRule(cmd))||key.isEmpty())throw new IOException("Elige un comando que empiece por la regla exclusiva seleccionada.");
             if(work.emulatorEntries().containsKey(key)&&!work.exclusiveRule(key,currentCandidate.component))throw new IOException("La regla apunta a otras variantes. Usa una regla exclusiva para probar y añadir esta actividad.");
             String action="android.intent.action.MAIN";String mime=null,data=null;int flags=Intent.FLAG_GRANT_READ_URI_PERMISSION;
@@ -436,8 +441,8 @@ public class MainActivity extends Activity {
                     }else extras.put(name,value);
                 }else throw new IOException("Este comando complejo debe probarse desde ES-DE: "+t);
             }
-            Intent i=new Intent(action);i.setComponent(ComponentName.unflattenFromString(currentCandidate.component));i.addFlags(flags);
-            i.setClipData(ClipData.newRawUri("ROM local",testRom));for(String cat:cats)i.addCategory(cat);
+            Intent i=new Intent(action);i.setComponent(ComponentName.unflattenFromString(currentCandidate.component));i.addFlags(romArgument?flags:flags&~Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            if(romArgument)i.setClipData(ClipData.newRawUri("ROM local",testRom));for(String cat:cats)i.addCategory(cat);
             if(data!=null){Uri u=data.equals("%ROM%")?Uri.fromFile(new File(physical())):uriFor(data);if(data.equals("%ROM%"))throw new IOException("Android no permite compartir file:// desde esta app. Prueba la ruta física desde ES-DE.");if(mime!=null)i.setDataAndType(u,mime);else i.setData(u);}
             else if(mime!=null)i.setType(mime);
             for(Map.Entry<String,Object> e:extras.entrySet()){
@@ -447,21 +452,62 @@ public class MainActivity extends Activity {
                 String val=(String)value;if(val.equals("%ROM%"))val=physical();else if(val.equals("%ROMSAF%")||val.equals("%ROMPROVIDER%"))val=testRom.toString();else if(val.contains("%"))throw new IOException("Parámetro de ES-DE no simulable: "+val);
                 i.putExtra(e.getKey(),val);
             }
-            pendingKey=testKey(currentCandidate.component,cmd);startActivity(i);launchPending=true;testState="Intent enviado · comprueba si cargó el juego";status.setText(testState);
-        }catch(Exception e){error(e);}
+            if(romArgument){
+                Bundle saved=captureWizard(system,auto,autoLabel,advanced);
+                saved.putString("testKey",testKey(currentCandidate.component,cmd));pendingLaunchWizard=saved;
+            }else pendingLaunchWizard=null;
+            startActivity(i);
+            testState=romArgument?"Intent enviado · comprueba si cargó el juego":"Actividad abierta sin enviar ROM · no confirmado";status.setText(testState);
+        }catch(Exception e){pendingLaunchWizard=null;error(e);}
+    }
+    private static boolean hasRomArgument(String command){
+        for(String t:command.trim().split("\\s+")){
+            if(t.matches("%DATA%=%(?:ROMSAF|ROMPROVIDER|ROM)%"))return true;
+            if(t.startsWith("%EXTRA_")){int end=t.indexOf("%=");if(end>7&&t.substring(end+2).matches("%(?:ROMSAF|ROMPROVIDER|ROM)%"))return true;}
+        }
+        return false;
+    }
+    private boolean isVerifiedCommand(String component,String command){
+        return hasRomArgument(command)&&getPreferences(0).getBoolean("verified:"+testKey(component,command),false);
     }
     private void refreshTestStatus(){
         if(!"Asistente".equals(currentPage)||testLabel==null||currentCandidate==null||ruleField==null||cmdField==null)return;
         String cmd=cmdField.getText().toString().trim(),id=ruleField.getText().toString().trim();
         boolean matches=!id.isEmpty()&&id.equals(Config.firstRule(cmd));
-        boolean verified=matches&&getPreferences(0).getBoolean("verified:"+testKey(currentCandidate.component,cmd),false);
+        boolean verified=matches&&isVerifiedCommand(currentCandidate.component,cmd);
         testState=cmd.isEmpty()?"Elige un comando":verified?"Comando probado localmente; falta probar desde ES-DE":"Pendiente · no probado";
         testLabel.setText("PRUEBA: "+testState+"\n"+(testRom==null?"Ninguna ROM seleccionada":testRomDisplay));
     }
     private String testKey(String component,String command){try{byte[] b=java.security.MessageDigest.getInstance("SHA-256").digest((component+"\n"+command).getBytes(java.nio.charset.StandardCharsets.UTF_8));return android.util.Base64.encodeToString(b,android.util.Base64.NO_WRAP);}catch(Exception e){throw new IllegalStateException(e);}}
     private String physical()throws Exception{String p=rawPath.getText().toString().trim();if(!p.startsWith("/"))throw new IOException("Introduce la ruta física del juego para %ROM%.");return p;}
     private Uri uriFor(String v)throws Exception{if(v.equals("%ROMSAF%")||v.equals("%ROMPROVIDER%"))return testRom;throw new IOException("URI no simulable: "+v);}
-    @Override protected void onResume(){super.onResume();if(launchPending){launchPending=false;new AlertDialog.Builder(this).setTitle("¿Arrancó el juego?").setMessage("Abrir el emulador no basta. Confirma solo si viste el juego cargado. La prueba definitiva es desde ES-DE.").setPositiveButton("Sí, cargó",(d,w)->{testState="Juego cargado en prueba local; falta ES-DE";testedKey=pendingKey;getPreferences(0).edit().putBoolean("verified:"+testedKey,true).apply();refreshTestStatus();msg(testState);}).setNegativeButton("No / solo menú",(d,w)->{testState="No confirmado";if(!pendingKey.isEmpty())getPreferences(0).edit().remove("verified:"+pendingKey).apply();refreshTestStatus();msg(testState);}).show();}}
+    private boolean matchesLaunch(Bundle launched){
+        if(!"Asistente".equals(currentPage)||currentCandidate==null||ruleField==null||cmdField==null)return false;
+        String command=cmdField.getText().toString().trim(),rule=ruleField.getText().toString().trim();
+        return hasRomArgument(command)&&rule.equals(Config.firstRule(command))&&testKey(currentCandidate.component,command).equals(launched.getString("testKey",""));
+    }
+    private void finishLaunch(Bundle launched,Boolean loaded){
+        if(pendingLaunchWizard!=launched)return;
+        pendingLaunchWizard=null;
+        if(!matchesLaunch(launched)){msg("El comando ha cambiado. No se registra el resultado.");refreshTestStatus();return;}
+        String verified="verified:"+launched.getString("testKey","");
+        if(Boolean.TRUE.equals(loaded))getPreferences(0).edit().putBoolean(verified,true).apply();
+        else if(Boolean.FALSE.equals(loaded))getPreferences(0).edit().remove(verified).apply();
+        refreshTestStatus();
+        msg(Boolean.TRUE.equals(loaded)?"Juego cargado en prueba local; falta ES-DE":loaded==null?"Prueba sin confirmar":"No confirmado");
+    }
+    @Override protected void onResume(){
+        super.onResume();
+        Bundle launched=pendingLaunchWizard;
+        if(launched==null||(launchDialog!=null&&launchDialog.isShowing()))return;
+        if(!matchesLaunch(launched)){pendingLaunchWizard=null;refreshTestStatus();return;}
+        launchDialog=new AlertDialog.Builder(this).setTitle("¿Arrancó el juego?")
+            .setMessage("Abrir el emulador no basta. Confirma solo si viste el juego cargado. La prueba definitiva es desde ES-DE.\n\n"+launched.getString("romDisplay",""))
+            .setPositiveButton("Sí, cargó",(d,w)->finishLaunch(launched,true))
+            .setNegativeButton("No / solo menú",(d,w)->finishLaunch(launched,false))
+            .setOnCancelListener(d->finishLaunch(launched,null)).create();
+        launchDialog.setOnDismissListener(d->launchDialog=null);launchDialog.show();
+    }
     private void editPage(){
         heading("Editar configuración","Elige qué quieres modificar. Guarda al terminar.");
         button(body,"Sistemas y consolas",TEAL,this::manageSystems);

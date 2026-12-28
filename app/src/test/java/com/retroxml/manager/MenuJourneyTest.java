@@ -284,4 +284,59 @@ public class MenuJourneyTest {
         java.lang.reflect.Field selectedRom=MainActivity.class.getDeclaredField("testRom");selectedRom.setAccessible(true);assertEquals(prior,selectedRom.get(a));assertNull(org.robolectric.Shadows.shadowOf(a).getNextStartedActivity());
     }
 
+    private String verificationKey(String component,String command)throws Exception{
+        java.lang.reflect.Method method=MainActivity.class.getDeclaredMethod("testKey",String.class,String.class);method.setAccessible(true);return "verified:"+method.invoke(a,component,command);
+    }
+    private android.content.Intent launchCurrentTest(){
+        click("Probar el comando");idle();
+        android.content.Intent sent=org.robolectric.Shadows.shadowOf(a).getNextStartedActivity();assertNotNull(sent);return sent;
+    }
+    @Test public void actualLaunchContextAndConfirmationSurviveActivityRecreation()throws Exception{
+        org.robolectric.android.controller.ActivityController<MainActivity> controller=Robolectric.buildActivity(MainActivity.class).setup();
+        a=controller.get();String pkg="example.launch.recreated",cls=pkg+".LaunchGame";installWizardFixture(pkg,cls);openWizard(pkg,cls,"Emulador sintético");selectWizardSystem("psp");
+        click("Opciones del comando");String command="%EMULATOR_RX_CONFIRMED% %ACTION%=android.intent.action.VIEW %DATA%=%ROMSAF%";
+        wizardField("ruleField").setText("RX_CONFIRMED");wizardField("labelField").setText("Prueba exacta");wizardField("cmdField").setText(command);
+        android.net.Uri rom=pickSyntheticRom();android.content.Intent sent=launchCurrentTest();assertEquals(rom,sent.getData());
+        String key=verificationKey(pkg+"/"+cls,command);assertFalse(a.getPreferences(0).getBoolean(key,false));
+        recreateWizard(controller);has("NUEVO LANZAMIENTO");assertEquals(command,wizardField("cmdField").getText().toString());assertEquals("Prueba exacta",wizardField("labelField").getText().toString());
+        assertNull("No relanzar el emulador",org.robolectric.Shadows.shadowOf(a).getNextStartedActivity());assertFalse(a.getPreferences(0).getBoolean(key,false));
+        AlertDialog confirm=ShadowAlertDialog.getLatestAlertDialog();assertNotNull(confirm);assertEquals("¿Arrancó el juego?",String.valueOf(org.robolectric.Shadows.shadowOf(confirm).getTitle()));
+        confirm.getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();assertTrue(a.getPreferences(0).getBoolean(key,false));
+        assertEquals(1,a.getPreferences(0).getAll().keySet().stream().filter(k->k.startsWith("verified:")).count());
+        android.os.Bundle state=new android.os.Bundle();a.onSaveInstanceState(state);assertFalse(state.containsKey("launchWizard"));
+    }
+
+    @Test public void recreatedConfirmationNegativeClearsOnlyTheTestedCommand()throws Exception{
+        org.robolectric.android.controller.ActivityController<MainActivity> controller=Robolectric.buildActivity(MainActivity.class).setup();
+        a=controller.get();String pkg="example.launch.negative",cls=pkg+".LaunchGame";installWizardFixture(pkg,cls);openWizard(pkg,cls,"Emulador sintético");
+        String command=wizardField("cmdField").getText().toString();String key=verificationKey(pkg+"/"+cls,command),other=verificationKey(pkg+"/"+cls,command+" %EXTRA_other%=one");
+        a.getPreferences(0).edit().putBoolean(key,true).putBoolean(other,true).commit();
+        pickSyntheticRom();launchCurrentTest();a.onResume();idle();
+        assertEquals("¿Arrancó el juego?",String.valueOf(org.robolectric.Shadows.shadowOf(ShadowAlertDialog.getLatestAlertDialog()).getTitle()));
+        recreateWizard(controller);AlertDialog confirm=ShadowAlertDialog.getLatestAlertDialog();assertNotNull(confirm);assertEquals("¿Arrancó el juego?",String.valueOf(org.robolectric.Shadows.shadowOf(confirm).getTitle()));
+        assertNull(org.robolectric.Shadows.shadowOf(a).getNextStartedActivity());
+        confirm.getButton(DialogInterface.BUTTON_NEGATIVE).performClick();idle();assertFalse(a.getPreferences(0).getBoolean(key,false));assertTrue(a.getPreferences(0).getBoolean(other,false));
+        android.os.Bundle state=new android.os.Bundle();a.onSaveInstanceState(state);assertFalse(state.containsKey("launchWizard"));
+    }
+    @Test public void cancellingTestConfirmationDoesNotCreateProof()throws Exception{
+        String pkg="example.launch.cancel",cls=pkg+".LaunchGame";openWizard(pkg,cls,"Emulador sintético");
+        String command=wizardField("cmdField").getText().toString(),key=verificationKey(pkg+"/"+cls,command);
+        pickSyntheticRom();launchCurrentTest();a.onResume();idle();AlertDialog confirm=ShadowAlertDialog.getLatestAlertDialog();assertEquals("¿Arrancó el juego?",String.valueOf(org.robolectric.Shadows.shadowOf(confirm).getTitle()));
+        confirm.cancel();idle();assertFalse(a.getPreferences(0).getBoolean(key,false));
+        android.os.Bundle state=new android.os.Bundle();a.onSaveInstanceState(state);assertFalse(state.containsKey("launchWizard"));
+        a.onResume();idle();assertFalse(confirm.isShowing());
+    }
+    @Test public void menuOnlyLaunchCannotBePresentedAsVerifiedRomLaunch()throws Exception{
+        String pkg="example.launch.menu",cls=pkg+".LaunchGame";openWizard(pkg,cls,"Emulador sintético");selectWizardSystem("psp");
+        String rule=wizardField("ruleField").getText().toString(),command="%EMULATOR_"+rule+"% %ACTION%=android.intent.action.MAIN";
+        String key=verificationKey(pkg+"/"+cls,command);a.getPreferences(0).edit().putBoolean(key,true).commit();
+        wizardField("cmdField").setText(command);
+        java.lang.reflect.Field statusField=MainActivity.class.getDeclaredField("testLabel");statusField.setAccessible(true);TextView status=(TextView)statusField.get(a);
+        assertTrue(status.getText().toString().contains("no probado"));
+        android.content.Intent sent=launchCurrentTest();assertEquals(android.content.Intent.ACTION_MAIN,sent.getAction());assertNull(sent.getData());assertNull(sent.getClipData());assertEquals(0,sent.getFlags()&android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        assertTrue(status.getText().toString().contains("sin enviar ROM"));
+        android.os.Bundle state=new android.os.Bundle();a.onSaveInstanceState(state);assertFalse(state.containsKey("launchWizard"));
+        click("Añadir a ES-DE");AlertDialog confirm=ShadowAlertDialog.getLatestAlertDialog();assertTrue(String.valueOf(org.robolectric.Shadows.shadowOf(confirm).getMessage()).contains("Comando no verificado"));
+    }
+
 }
