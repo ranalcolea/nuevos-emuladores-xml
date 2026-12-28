@@ -484,17 +484,36 @@ public final class Config {
                 }
             }
             List<Element> localCommands=children(local,"command"),officialCommands=children(original,"command");
+            // Defer placeholders until all real commands have been considered.
+            Map<Element,String> placeholders=new LinkedHashMap<>();
             for(Element lc:localCommands){
                 if(!blankText(lc))continue;
                 List<Element> matches=new ArrayList<>();
                 for(Element oc:officialCommands)if(oc.getAttribute("label").equals(lc.getAttribute("label")))matches.add(oc);
                 if(matches.size()==1&&!matches.get(0).getTextContent().trim().isEmpty()){
-                    lc.setTextContent(matches.get(0).getTextContent());filled++;systemsChanged=true;
+                    String command=matches.get(0).getTextContent();
+                    if(command.trim().equals("PLACEHOLDER %ROM%")){
+                        placeholders.put(lc,command);
+                        continue;
+                    }
+                    lc.setTextContent(command);filled++;systemsChanged=true;
                 }
             }
-            // PLACEHOLDER is part of the original ES-DE catalogue for unsupported
-            // systems. Do not append it alongside a real existing launch command.
-            boolean hasReal=false;for(Element lc:children(local,"command"))if(!lc.getTextContent().trim().isEmpty()&&!lc.getTextContent().trim().equals("PLACEHOLDER %ROM%"))hasReal=true;
+            boolean hasReal=false;
+            int blanks=0;
+            for(Element lc:localCommands){
+                String text=lc.getTextContent().trim();
+                if(text.isEmpty())blanks++;
+                else if(!text.equals("PLACEHOLDER %ROM%"))hasReal=true;
+            }
+            for(Element lc:placeholders.keySet()){
+                if(!hasReal){
+                    lc.setTextContent(placeholders.get(lc));filled++;systemsChanged=true;
+                }else if(blanks==1&&emptySystem(lc)){
+                    // Never discard ambiguous gaps, attributes or non-text content.
+                    local.removeChild(lc);removed++;systemsChanged=true;
+                }
+            }
             // A sole, unlabelled provisional command must not remain the default
             // when the official catalogue actually has launch commands for this system.
             if(localCommands.size()==1&&localCommands.get(0).getAttributes().getLength()==0

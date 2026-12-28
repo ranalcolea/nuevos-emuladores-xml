@@ -117,6 +117,35 @@ public class ConfigTest{
     check(emptyCommand.completeOfficial(c).config.commandsFor("psp").contains(c.commandsFor("psp").get(0)),"Rellena comando vacío solo si etiqueta oficial coincide");
     Config unknownEmpty=new Config(c.rules,"<systemList><system><name>custom</name><command label='Personal'></command></system></systemList>");
     Config.Merge stillInvalid=unknownEmpty.completeOfficial(c);check(!stillInvalid.config.validate().ok()&&stillInvalid.config.commandsFor("custom").stream().anyMatch(x->x.endsWith("\n")),"No adivina ni borra un comando vacío personalizado; permite completar otros originales");
+    String agsStart="<systemList><system><name>ags</name><path>/mis/ags</path>";
+    String agsEnd="</system></systemList>";
+    String own="<command label='Propio'>custom-action %ROM%</command>";
+    for(String commands:new String[]{"<command/>"+own,own+"<command>  </command>"}){
+        Config.Merge ags=new Config(c.rules,agsStart+commands+agsEnd).completeOfficial(c);
+        check(ags.config.validate().ok()&&ags.config.commandsFor("ags").equals(
+            Collections.singletonList("Propio\ncustom-action %ROM%")),"AGS conserva solo el comando propio");
+        check(ags.emptyBlocks==1&&ags.config.systemMetadata("ags")[2].equals("/mis/ags"),
+            "AGS cuenta el hueco retirado y conserva la ruta");
+        Config.Merge again=ags.config.completeOfficial(c);
+        check(again.config.rules.equals(ags.config.rules)&&again.config.systems.equals(ags.config.systems)
+            &&again.repaired==0&&again.emptyBlocks==0&&again.commands==0,"AGS es idempotente");
+    }
+    Config missing=new Config(c.rules,agsStart+"<command/>"+agsEnd);
+    check(missing.completeOfficial(c).config.commandsFor("ags").equals(c.commandsFor("ags")),
+        "AGS recupera el provisional si falta un comando real");
+    Config mixed=new Config(c.rules,agsStart+"<command>PLACEHOLDER %ROM%</command>"+own+agsEnd);
+    Config gaps=new Config(c.rules,agsStart+"<command/><command label='Propio'/>"+agsEnd);
+    check(gaps.completeOfficial(mixed).config.commandsFor("ags").equals(
+        Collections.singletonList("Propio\ncustom-action %ROM%")),"AGS prioriza también la orden recuperada");
+    for(String gap:new String[]{"<command label='Local'/>","<command label=''/>","<command extra='1'/>",
+            "<command><![CDATA[ ]]></command>","<command/><command><!-- pendiente --></command>",
+            "<command><!-- pendiente --></command>","<command/><command/>"}){
+        Config ambiguous=new Config(c.rules,agsStart+gap+own+agsEnd);
+        Config.Merge draft=ambiguous.completeOfficial(c);
+        check(draft.emptyBlocks==0&&!draft.config.validate().ok()
+            &&draft.config.commandsFor("ags").equals(ambiguous.commandsFor("ags")),
+            "AGS conserva el hueco ambiguo "+gap);
+    }
     String placeholderId=c.systemLabels().stream().map(Config::systemId).filter(x->{try{return c.commandsFor(x).size()==1&&c.commandsFor(x).get(0).contains("PLACEHOLDER %ROM%");}catch(Exception e){return false;}}).findFirst().orElseThrow(AssertionError::new);
     Config existingReal=c.addManualCommand(placeholderId,"Emulador propio","custom-action %ROM%");
     check(existingReal.completeOfficial(c).config.commandsFor(placeholderId).equals(existingReal.commandsFor(placeholderId)),"No vuelve a añadir placeholder oficial si hay comando personalizado");
