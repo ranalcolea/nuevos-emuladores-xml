@@ -296,4 +296,82 @@ public class SafStorageTest {
         }
     }
 
+    private void clickLabel(MainActivity a,String label){
+        android.view.View v=named(a.getWindow().getDecorView(),label);assertNotNull(label,v);v.performClick();idle();
+    }
+    private void beginRestore(MainActivity a,File backup)throws Exception{
+        clickLabel(a,"Copias");
+        String date=new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm:ss",Locale.getDefault()).format(new Date(backup.lastModified()));
+        clickLabel(a,date);AlertDialog choices=waitDialog("Copia de seguridad");
+        choices.getListView().performItemClick(choices.getListView().getAdapter().getView(0,null,choices.getListView()),0,0);idle();
+    }
+    private android.widget.EditText findEditor(android.view.View v){
+        if(v instanceof android.widget.EditText)return (android.widget.EditText)v;
+        if(v instanceof android.view.ViewGroup){android.view.ViewGroup g=(android.view.ViewGroup)v;for(int i=0;i<g.getChildCount();i++){android.widget.EditText ed=findEditor(g.getChildAt(i));if(ed!=null)return ed;}}
+        return null;
+    }
+    private void repairXml(MainActivity a,int index,String xml)throws Exception{
+        clickLabel(a,"Editar archivos XML");AlertDialog pick=waitDialog("Editar archivo");
+        pick.getListView().performItemClick(pick.getListView().getAdapter().getView(index,null,pick.getListView()),index,index);idle();
+        android.widget.EditText ed=findEditor(a.getWindow().getDecorView());assertNotNull(ed);ed.setText(xml);clickLabel(a,"Aceptar cambios");
+    }
+    @Test public void damagedLocalBackupCanReopenForRepairWithoutChangingLinkedFiles()throws Exception{
+        provider.seed();MainActivity a=Robolectric.buildActivity(MainActivity.class).setup().get();
+        java.lang.reflect.Method method=MainActivity.class.getDeclaredMethod("loadFolder",Uri.class);method.setAccessible(true);method.invoke(a,child);
+        waitDialog("Vincular carpeta").getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();
+        File draft=new File(a.getFilesDir(),"draft.zip");assertTrue(storage.same(OLD,Storage.readZip(new FileInputStream(draft))));
+        Config damaged=new Config("<ruleList>","<systemList>");File backup=storage.snapshot(damaged);backup.setLastModified(1000000000L);
+        int copies=storage.list().length;beginRestore(a,backup);
+        // Versions before the fix confirmed first and then rejected the damaged XML.
+        AlertDialog maybe=ShadowAlertDialog.getLatestAlertDialog();
+        if(maybe!=null&&"Restaurar copia".equals(String.valueOf(org.robolectric.Shadows.shadowOf(maybe).getTitle()))){maybe.getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();}
+        AlertDialog warning=waitDialog("Abrir copia para reparar");
+        assertTrue(String.valueOf(org.robolectric.Shadows.shadowOf(warning).getMessage()).contains("es_find_rules.xml"));
+        warning.getButton(DialogInterface.BUTTON_NEGATIVE).performClick();idle();
+        assertTrue(storage.same(OLD,Storage.readZip(new FileInputStream(draft))));assertEquals(copies,storage.list().length);assertEquals(0,provider.writes);
+        beginRestore(a,backup);warning=waitDialog("Abrir copia para reparar");warning.getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();
+        assertTrue(storage.same(damaged,Storage.readZipUnchecked(new FileInputStream(draft))));assertEquals(copies+1,storage.list().length);assertTrue(storage.same(OLD,storage.load(child)));
+        boolean found=false;for(File copy:storage.list())if(storage.same(OLD,Storage.readZipUnchecked(new FileInputStream(copy))))found=true;
+        assertTrue("Conservar copia del borrador anterior",found);
+        clickLabel(a,"Inicio");clickLabel(a,"3. Guardar cambios");AlertDialog blocked=waitDialog("Revisa el XML");blocked.getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();assertEquals(0,provider.writes);
+        clickLabel(a,"Editar");repairXml(a,0,"<ruleList><!-- repaired rules --></ruleList>");waitDialog("Guardar corrección parcial").getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();
+        Config partial=Storage.readZipUnchecked(new FileInputStream(draft));assertTrue(partial.validateDocument(true).ok());assertFalse(partial.validate().ok());
+        repairXml(a,1,"<systemList><!-- repaired --></systemList>");assertTrue(Storage.readZip(new FileInputStream(draft)).validate().ok());assertEquals(0,provider.writes);assertTrue(storage.same(OLD,storage.load(child)));
+        Config repaired=Storage.readZip(new FileInputStream(draft));a.finish();idle();a=Robolectric.buildActivity(MainActivity.class).setup().get();
+        assertTrue(storage.same(repaired,Storage.readZip(new FileInputStream(draft))));
+        clickLabel(a,"3. Guardar cambios");waitDialog("Guardar los dos XML").getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();waitDialog("Configuración guardada");
+        assertTrue(storage.same(repaired,storage.load(child)));assertEquals(2,provider.writes);assertTrue(storage.same(damaged,Storage.readZipUnchecked(new FileInputStream(backup))));
+    }
+
+    @Test public void validLocalBackupStillRestoresOnlyAfterConfirmation()throws Exception{
+        provider.seed();MainActivity a=Robolectric.buildActivity(MainActivity.class).setup().get();
+        java.lang.reflect.Method method=MainActivity.class.getDeclaredMethod("loadFolder",Uri.class);method.setAccessible(true);method.invoke(a,child);
+        waitDialog("Vincular carpeta").getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();
+        File draft=new File(a.getFilesDir(),"draft.zip"),copy=storage.snapshot(NEXT);copy.setLastModified(1000000000L);
+        int count=storage.list().length;beginRestore(a,copy);AlertDialog restore=waitDialog("Restaurar copia");
+        restore.getButton(DialogInterface.BUTTON_NEGATIVE).performClick();idle();assertTrue(storage.same(OLD,Storage.readZip(new FileInputStream(draft))));assertEquals(count,storage.list().length);
+        beginRestore(a,copy);restore=waitDialog("Restaurar copia");restore.getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();
+        assertTrue(storage.same(NEXT,Storage.readZip(new FileInputStream(draft))));assertTrue(storage.same(OLD,storage.load(child)));assertEquals(0,provider.writes);assertEquals(count+1,storage.list().length);
+    }
+    @Test public void incompleteBackupAndInvalidExternalImportRemainRejected()throws Exception{
+        provider.seed();MainActivity a=Robolectric.buildActivity(MainActivity.class).setup().get();
+        java.lang.reflect.Method method=MainActivity.class.getDeclaredMethod("loadFolder",Uri.class);method.setAccessible(true);method.invoke(a,child);
+        waitDialog("Vincular carpeta").getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();
+        File draft=new File(a.getFilesDir(),"draft.zip");File incomplete=new File(storage.backups,"incomplete.zip");
+        try(java.util.zip.ZipOutputStream z=new java.util.zip.ZipOutputStream(new FileOutputStream(incomplete))){
+            z.putNextEntry(new java.util.zip.ZipEntry(Config.RULES));z.write(OLD.rules.getBytes(StandardCharsets.UTF_8));z.closeEntry();
+        }
+        incomplete.setLastModified(1000000000L);int count=storage.list().length;beginRestore(a,incomplete);
+        AlertDialog error=waitDialog("No se pudo completar");assertTrue(String.valueOf(org.robolectric.Shadows.shadowOf(error).getMessage()).contains("dos XML"));error.getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();
+        assertTrue(storage.same(OLD,Storage.readZip(new FileInputStream(draft))));assertEquals(count,storage.list().length);
+        Doc invalid=provider.addFile(ROOT,"invalid-import.zip","");
+        try(FileOutputStream file=new FileOutputStream(invalid.file)){Storage.writeZip(new Config("<ruleList>","<systemList>"),file);}
+        a.onActivityResult(11,Activity.RESULT_OK,new Intent().setData(DocumentsContract.buildDocumentUriUsingTree(root,invalid.id)));idle();
+        // Wait until the async import has produced its own error, not the dismissed previous dialog.
+        long end=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(8);AlertDialog second=null;
+        while(System.nanoTime()<end){idle();AlertDialog latest=ShadowAlertDialog.getLatestAlertDialog();if(latest!=null&&latest!=error&&"No se pudo completar".equals(String.valueOf(org.robolectric.Shadows.shadowOf(latest).getTitle()))){second=latest;break;}Thread.sleep(25);}
+        assertNotNull(second);assertTrue(String.valueOf(org.robolectric.Shadows.shadowOf(second).getMessage()).contains("es_find_rules.xml"));
+        assertTrue(storage.same(OLD,Storage.readZip(new FileInputStream(draft))));assertEquals(count,storage.list().length);assertEquals(0,provider.writes);assertTrue(storage.same(OLD,storage.load(child)));
+    }
+
 }

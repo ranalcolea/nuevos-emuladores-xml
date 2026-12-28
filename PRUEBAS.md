@@ -1,3 +1,9 @@
+# Validación 1.13 — recuperación de copias locales con XML dañados
+- Reproducido en 1.12: una copia local que conserva los XML truncados como respaldo no se podía restaurar para corregir, porque la restauración exigía que fueran válidos antes de abrirlos.
+- La selección de copia local comprueba su ZIP (dos XML raíz, límites, UTF-8 y duplicados) y muestra una confirmación específica. Si los XML están dañados, Abrir para reparar conserva automáticamente el borrador anterior y carga los archivos exactos en el editor local. No permite guardar en ES-DE hasta que los dos XML sean válidos. La restauración válida conserva el flujo de borrador.
+- Se probaron tres recorridos: cancelar y reabrir copia dañada, reparar los dos XML uno por uno, recuperar el borrador tras recrear la actividad y guardar explícitamente en un proveedor SAF simulado; restaurar una copia válida previa confirmación; rechazar un ZIP local incompleto y una importación externa inválida sin modificar el borrador. El respaldo dañado original se conserva.
+- 97 pruebas JVM y 67 pruebas Android simuladas (37 menús, 20 SAF, 9 detector, 1 interoperabilidad XML). Total: 164. Mismo detector, firma, catálogo y escritura de ES-DE. No se comprobó en un teléfono físico.
+
 # Validación 1.12 — regresar del emulador y confirmar una prueba
 - Reproducido en 1.11: después de emitir un Intent válido, recrear la actividad con el emulador delante perdía el asistente y la confirmación pendiente. Ahora se conserva el formulario acotado y la clave del comando exacto. Se revalida el componente, no se relanza el emulador ni se registra automáticamente éxito.
 - La confirmación permanece pendiente hasta una respuesta explícita, incluso si se recrea la pantalla cuando ya se muestra el diálogo. Sí registra solo la clave exacta comprobada; No retira solo esa clave; cerrar el diálogo no da una prueba positiva. Se conserva la evidencia de otras alternativas.
