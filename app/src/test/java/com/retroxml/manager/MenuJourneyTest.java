@@ -68,16 +68,23 @@ public class MenuJourneyTest {
     @Test public void newSystemCancelReturnsEditor(){click("Editar");click("Nuevo sistema");has("NUEVO SISTEMA");has("Crear sistema manual");has("Crear y detectar emulador");click("Cancelar");has("Editar configuración");}
     @Test public void sourceChooserSupportsGenericSources(){sources();AlertDialog d=ShadowAlertDialog.getLatestAlertDialog();assertNotNull(d);d.getListView().performItemClick(d.getListView().getAdapter().getView(1,null,d.getListView()),1,1);idle();has("CONECTAR GITHUB");has("Guardar fuente");a.onBackPressed();ShadowAlertDialog.getLatestAlertDialog().getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();has("Tu configuración ES-DE");}
     @Test public void newRuleCancelReturnsEditor(){click("Editar");click("Reglas de emuladores");option(1);has("NUEVA REGLA");has("Crear regla");click("Cancelar");has("Editar configuración");}
-    @Test public void xmlPagingRetainsEditsAcrossPagesAndCancel(){
+    @Test public void xmlScrollRetainsEditsAndCancel()throws Exception{
         click("Editar");xml(1);
-        EditText first=editor(a.getWindow().getDecorView());String original=first.getText().toString();
-        first.append("<!-- cambio de prueba -->");click("Siguiente");assertNotEquals(original,first.getText().toString());
-        click("Anterior");assertEquals(original+"<!-- cambio de prueba -->",first.getText().toString());
+        EditText ed=editor(a.getWindow().getDecorView());String original=ed.getText().toString();
+        String full=com.retroxml.manager.Config.read(a.getAssets().open("catalog/es_systems.xml"));
+        assertEquals(full,original);assertNull(find("Anterior"));assertNull(find("Siguiente"));assertNull(find("Ir a página"));
+        ed.setSelection(ed.length());ed.append("<!-- cambio de prueba -->");
+        ed.setSelection(0);assertEquals(original+"<!-- cambio de prueba -->",ed.getText().toString());
         click("Cancelar");ShadowAlertDialog.getLatestAlertDialog().getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();has("Editar configuración");
         xml(1);assertEquals(original,editor(a.getWindow().getDecorView()).getText().toString());
     }
-    @Test public void pageNavigationDoesNotChangeUneditedDocument(){
-        click("Editar");xml(1);EditText ed=editor(a.getWindow().getDecorView());String original=ed.getText().toString();click("Siguiente");click("Anterior");assertEquals(original,ed.getText().toString());click("Aceptar cambios");has("Editar configuración");
+    @Test public void xmlScrollDoesNotChangeUneditedDocument()throws Exception{
+        click("Editar");xml(1);EditText ed=editor(a.getWindow().getDecorView());String original=ed.getText().toString();
+        ed.setSelection(ed.length());ed.setSelection(0);assertEquals(original,ed.getText().toString());
+        assertTrue(ed.isVerticalScrollBarEnabled());assertEquals(1f,((android.widget.LinearLayout.LayoutParams)ed.getLayoutParams()).weight,0f);
+        click("Aceptar cambios");has("Editar configuración");
+        com.retroxml.manager.Config saved=Storage.readZip(new java.io.FileInputStream(new java.io.File(a.getFilesDir(),"draft.zip")));
+        assertEquals(original,saved.systems);
     }
     @Test public void editOfficialSystemWithLegacyExtensionAndReopenDraft() throws Exception{
         com.retroxml.manager.Config original=new com.retroxml.manager.Config(com.retroxml.manager.Config.read(a.getAssets().open("catalog/es_find_rules.xml")),com.retroxml.manager.Config.read(a.getAssets().open("catalog/es_systems.xml")));
@@ -339,40 +346,43 @@ public class MenuJourneyTest {
         click("Añadir a ES-DE");AlertDialog confirm=ShadowAlertDialog.getLatestAlertDialog();assertTrue(String.valueOf(org.robolectric.Shadows.shadowOf(confirm).getMessage()).contains("Comando no verificado"));
     }
 
-    @Test public void largePasteCanBePagedWithoutLosingOrDuplicatingXml()throws Exception{
+    @Test public void largePasteRemainsOneContinuousDocument()throws Exception{
         java.lang.reflect.Field field=MainActivity.class.getDeclaredField("work");field.setAccessible(true);
         field.set(a,new com.retroxml.manager.Config("<ruleList/>","<systemList/>"));
         click("Editar");xml(1);EditText ed=editor(a.getWindow().getDecorView());
-        assertFalse(find("Siguiente").isEnabled());
         String pasted="<systemList>\r\n<!-- "+String.join("",java.util.Collections.nCopies(16000,"😀"))+" -->\r\n</systemList>";
-        ed.setText(pasted);idle();
-        assertTrue("El XML pegado en una sola página debe permitir avanzar por páginas",find("Siguiente").isEnabled());
-        click("Siguiente");assertTrue(ed.length()<=10001);assertFalse(Character.isLowSurrogate(ed.getText().charAt(0)));assertFalse(Character.isHighSurrogate(ed.getText().charAt(ed.length()-1)));
-        click("Anterior");assertTrue(ed.length()<=10001);
-        click("Ir a página");AlertDialog dialog=ShadowAlertDialog.getLatestAlertDialog();EditText number=widget(dialog.getWindow().getDecorView(),EditText.class);assertNotNull(number);number.setText("4");dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();assertTrue(ed.getText().toString().contains("</systemList>"));
+        ed.setText(pasted);idle();assertEquals(pasted,ed.getText().toString());assertNull(find("Siguiente"));
+        ed.setSelection(ed.length());ed.setSelection(0);
         click("Aceptar cambios");has("Editar configuración");
         com.retroxml.manager.Config saved=Storage.readZip(new java.io.FileInputStream(new java.io.File(a.getFilesDir(),"draft.zip")));
         assertEquals(pasted,saved.systems);assertEquals("<ruleList/>",saved.rules);
     }
-
-    @Test public void carriageReturnOnlyXmlIsPagedAndPreservedExactly()throws Exception{
+    @Test public void carriageReturnOnlyXmlIsPreservedExactly()throws Exception{
         String original="<systemList>\r<!--"+String.join("",java.util.Collections.nCopies(165,"línea\r"))+"-->\r</systemList>";
         java.lang.reflect.Field field=MainActivity.class.getDeclaredField("work");field.setAccessible(true);field.set(a,new com.retroxml.manager.Config("<ruleList/>",original));
         click("Editar");xml(1);EditText ed=editor(a.getWindow().getDecorView());
-        assertTrue(find("Siguiente").isEnabled());assertTrue(ed.getText().toString().chars().filter(c->c=='\r').count()<=70);
-        click("Siguiente");assertTrue(ed.getText().toString().chars().filter(c->c=='\r').count()<=70);
-        click("Anterior");click("Aceptar cambios");has("Editar configuración");
+        assertEquals(original,ed.getText().toString());ed.setSelection(ed.length());ed.setSelection(0);
+        click("Aceptar cambios");has("Editar configuración");
         com.retroxml.manager.Config saved=Storage.readZip(new java.io.FileInputStream(new java.io.File(a.getFilesDir(),"draft.zip")));assertEquals(original,saved.systems);
     }
-    @Test public void cancelLeavingReflowedEditorDoesNotDuplicatePastedText()throws Exception{
+    @Test public void cancelLeavingContinuousEditorDoesNotDuplicatePastedText()throws Exception{
         java.lang.reflect.Field field=MainActivity.class.getDeclaredField("work");field.setAccessible(true);field.set(a,new com.retroxml.manager.Config("<ruleList/>","<systemList/>"));
         click("Editar");xml(1);EditText ed=editor(a.getWindow().getDecorView());
         String pasted="<systemList>\n<!--"+String.join("",java.util.Collections.nCopies(26000,"x"))+"-->\n</systemList>";
-        ed.setText(pasted);idle();assertTrue(find("Siguiente").isEnabled());
+        ed.setText(pasted);idle();
         a.onBackPressed();AlertDialog confirm=ShadowAlertDialog.getLatestAlertDialog();assertEquals("Salir sin aceptar",String.valueOf(org.robolectric.Shadows.shadowOf(confirm).getTitle()));
-        confirm.getButton(DialogInterface.BUTTON_NEGATIVE).performClick();idle();has("es_systems.xml");assertTrue(ed.length()<=10001);
-        click("Siguiente");click("Anterior");click("Aceptar cambios");has("Editar configuración");
+        confirm.getButton(DialogInterface.BUTTON_NEGATIVE).performClick();idle();has("es_systems.xml");assertEquals(pasted,ed.getText().toString());
+        click("Aceptar cambios");has("Editar configuración");
         com.retroxml.manager.Config saved=Storage.readZip(new java.io.FileInputStream(new java.io.File(a.getFilesDir(),"draft.zip")));assertEquals(pasted,saved.systems);
+    }
+    @Test public void officialCompletionPreviewCancelAndConfirmPreserveCustomConfig()throws Exception{
+        com.retroxml.manager.Config original=new com.retroxml.manager.Config("<ruleList><emulator name='CUSTOM'><rule type='androidpackage'><entry>com.example.custom/.Main</entry></rule></emulator><emulator/></ruleList>","<systemList><system/><system><name>psp</name><fullname>Mi PSP</fullname><command label='Propio'>%EMULATOR_CUSTOM% %ROM%</command><!-- nota --></system></systemList>");
+        java.lang.reflect.Field field=MainActivity.class.getDeclaredField("work");field.setAccessible(true);field.set(a,original);
+        click("Editar");click("Herramientas");option(3);AlertDialog dialog=ShadowAlertDialog.getLatestAlertDialog();assertEquals("Completar catálogo oficial",String.valueOf(org.robolectric.Shadows.shadowOf(dialog).getTitle()));
+        dialog.getButton(DialogInterface.BUTTON_NEGATIVE).performClick();idle();assertSame(original,field.get(a));has("Editar configuración");
+        click("Herramientas");option(3);ShadowAlertDialog.getLatestAlertDialog().getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();has("Editar configuración");
+        com.retroxml.manager.Config saved=Storage.readZip(new java.io.FileInputStream(new java.io.File(a.getFilesDir(),"draft.zip")));
+        assertTrue(saved.validate().ok());assertTrue(saved.validate().systems>=195);assertTrue(saved.rules.contains("com.example.custom/.Main"));assertEquals("Mi PSP",saved.systemMetadata("psp")[1]);assertTrue(saved.systems.contains("<!-- nota -->"));assertTrue(saved.commandsFor("psp").contains("Propio\n%EMULATOR_CUSTOM% %ROM%"));assertEquals(0,saved.emptySystems());
     }
 
     @Test public void safModeMenuConvertsChosenRetroArchCoreAndKeepsDedicatedComponent()throws Exception{

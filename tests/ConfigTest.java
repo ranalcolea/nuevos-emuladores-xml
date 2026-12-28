@@ -101,6 +101,25 @@ public class ConfigTest{
     check(!twoBad.validate().ok()&&twoBad.validate().errors.size()==2&&twoBad.validate().detail().contains(Config.RULES)&&twoBad.validate().detail().contains(Config.SYSTEMS),"Diagnóstico nombra ambos XML dañados");
     Config partial=new Config("<ruleList/>",twoBad.systems);
     check(partial.validateDocument(true).ok()&&!partial.validateDocument(false).ok()&&!partial.validate().ok(),"Valida archivo individual sin declarar válido el par incompleto");
+    Config partialCatalog=new Config("<ruleList><emulator/><emulator name='CUSTOM'><rule type='androidpackage'><entry>com.example.custom/.Main</entry></rule></emulator><emulator name='EDEN'><rule type='androidpackage'><entry>com.example.eden/.Custom</entry><entry/></rule></emulator></ruleList>","<systemList><system/><system><name>psp</name><fullname>Mi PSP</fullname><path>/mis/roms</path><extension></extension><command label='Propio'>%EMULATOR_CUSTOM% %ROM%</command><!-- personal --></system></systemList>");
+    Config.Merge filled=partialCatalog.completeOfficial(c);
+    check(filled.config.validate().ok()&&filled.emptyBlocks==3&&filled.repaired>0&&filled.config.emptySystems()==0,"Completa originales y retira exclusivamente bloques literalmente vacíos");
+    check(filled.config.validate().systems==195&&filled.config.validate().emulators==107,"Recupera sistemas y reglas oficiales sin borrar personalizados");
+    check(filled.config.systemMetadata("psp")[1].equals("Mi PSP")&&filled.config.systemMetadata("psp")[2].equals("/mis/roms")&&filled.config.systemMetadata("psp")[3].equals(c.systemMetadata("psp")[3]),"Conserva nombre/ruta personalizados y rellena extensión oficial");
+    check(filled.config.commandsFor("psp").contains("Propio\n%EMULATOR_CUSTOM% %ROM%")&&filled.config.systems.contains("<!-- personal -->"),"Conserva comando y comentario personalizado");
+    check(filled.config.emulatorEntries().get("EDEN").get(0).equals("com.example.eden/.Custom")&&filled.config.emulatorEntries().get("EDEN").containsAll(c.emulatorEntries().get("EDEN")),"Mantiene prioridad de componentes y añade los originales");
+    Config.Merge repeat=filled.config.completeOfficial(c);
+    check(repeat.config.rules.equals(filled.config.rules)&&repeat.config.systems.equals(filled.config.systems),"Completar originales es idempotente");
+    check(c.completeOfficial(c).config.rules.equals(c.rules)&&c.completeOfficial(c).config.systems.equals(c.systems),"Catálogo oficial intacto no se reescribe");
+    check(s.completeOfficial(c).config.systems.equals(s.systems),"No cambia un perfil SAF existente al completar originales");
+    String[] firstPsp=c.commandsFor("psp").get(0).split("\n",2);
+    Config emptyCommand=new Config(c.rules,"<systemList><system><name>psp</name><command label='"+firstPsp[0]+"'> </command></system></systemList>");
+    check(emptyCommand.completeOfficial(c).config.commandsFor("psp").contains(c.commandsFor("psp").get(0)),"Rellena comando vacío solo si etiqueta oficial coincide");
+    Config unknownEmpty=new Config(c.rules,"<systemList><system><name>custom</name><command label='Personal'></command></system></systemList>");
+    blocked=false;try{unknownEmpty.completeOfficial(c);}catch(Exception e){blocked=true;}check(blocked,"No adivina ni borra un comando vacío personalizado");
+    String placeholderId=c.systemLabels().stream().map(Config::systemId).filter(x->{try{return c.commandsFor(x).size()==1&&c.commandsFor(x).get(0).contains("PLACEHOLDER %ROM%");}catch(Exception e){return false;}}).findFirst().orElseThrow(AssertionError::new);
+    Config existingReal=c.addManualCommand(placeholderId,"Emulador propio","custom-action %ROM%");
+    check(existingReal.completeOfficial(c).config.commandsFor(placeholderId).equals(existingReal.commandsFor(placeholderId)),"No vuelve a añadir placeholder oficial si hay comando personalizado");
     System.out.println(n+" pruebas aprobadas");
  }
 }

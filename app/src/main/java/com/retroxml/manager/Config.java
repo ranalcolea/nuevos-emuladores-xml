@@ -452,8 +452,66 @@ public final class Config {
         root.removeChild(e);return new Config(serialize(d),systems);
     }
     public static final class Merge {
-        public Config config; public int rules,entries,systems,commands,conflicts;
-        public String summary(){return "Añade: "+rules+" reglas, "+entries+" componentes, "+systems+" sistemas, "+commands+" comandos. Conflictos conservados sin reemplazar: "+conflicts;}
+        public Config config; public int rules,entries,systems,commands,conflicts,repaired,emptyBlocks;
+        public String summary(){return "Añade: "+rules+" reglas, "+entries+" componentes, "+systems+" sistemas, "+commands+" comandos. Conflictos conservados sin reemplazar: "+conflicts+(repaired+emptyBlocks==0?"":"\nCampos rellenados: "+repaired+" · bloques literalmente vacíos retirados: "+emptyBlocks);}
+    }
+    /** Complete a syntactically readable local catalogue from the pinned official pair.
+     * Existing nonempty metadata, command labels, and component order always win.
+     * Only literal empty blocks and unambiguous holes matching the official catalogue
+     * are repaired. Unknown malformed content remains an error, never silently lost.
+     */
+    public Merge completeOfficial(Config official)throws Exception{
+        if(!official.validate().ok())throw new IOException(official.validate().detail());
+        Report localReport=validate();
+        if(localReport.retroSaf>0&&localReport.retroNormal==0)official=official.profile(true);
+        Document rd=parse(rules),sd=parse(systems),or=parse(official.rules),os=parse(official.systems);
+        Element rr=rd.getDocumentElement(),sr=sd.getDocumentElement();
+        if(!"ruleList".equals(rr.getTagName())||!"systemList".equals(sr.getTagName()))throw new IOException("Raíz XML no válida");
+        int removed=0,filled=0;boolean rulesChanged=false,systemsChanged=false,sourceChanged=false;
+        for(Element e:children(rr,"emulator"))if(emptySystem(e)){rr.removeChild(e);removed++;rulesChanged=true;}
+        for(Element e:children(sr,"system"))if(emptySystem(e)){sr.removeChild(e);removed++;systemsChanged=true;}
+        // Match a named system only; never guess where unnamed custom content belongs.
+        for(Element original:children(os.getDocumentElement(),"system")){
+            String name=value(original,"name");if(name.isEmpty())continue;
+            Element local=find(sr,"system",name,false);if(local==null)continue;
+            for(String tag:new String[]{"fullname","path","extension","platform","theme"}){
+                List<Element> originals=children(original,tag),existing=children(local,tag);
+                if(originals.size()!=1||originals.get(0).getTextContent().trim().isEmpty())continue;
+                if(existing.isEmpty()){
+                    local.appendChild(sd.importNode(originals.get(0),true));filled++;systemsChanged=true;
+                }else if(existing.size()==1&&blankText(existing.get(0))){
+                    existing.get(0).setTextContent(originals.get(0).getTextContent());filled++;systemsChanged=true;
+                }
+            }
+            List<Element> localCommands=children(local,"command"),officialCommands=children(original,"command");
+            for(Element lc:localCommands){
+                if(!blankText(lc))continue;
+                List<Element> matches=new ArrayList<>();
+                for(Element oc:officialCommands)if(oc.getAttribute("label").equals(lc.getAttribute("label")))matches.add(oc);
+                if(matches.size()==1&&!matches.get(0).getTextContent().trim().isEmpty()){
+                    lc.setTextContent(matches.get(0).getTextContent());filled++;systemsChanged=true;
+                }
+            }
+            // PLACEHOLDER is part of the original ES-DE catalogue for unsupported
+            // systems. Do not append it alongside a real existing launch command.
+            boolean hasReal=false;for(Element lc:children(local,"command"))if(!lc.getTextContent().trim().isEmpty()&&!lc.getTextContent().trim().equals("PLACEHOLDER %ROM%"))hasReal=true;
+            if(hasReal)for(Element oc:officialCommands)if(oc.getTextContent().trim().equals("PLACEHOLDER %ROM%")){original.removeChild(oc);sourceChanged=true;}
+        }
+        // Empty androidpackage entries never resolve. Fill only a named official rule:
+        // remove purely blank, attribute-free entries so merge can add the real ones.
+        for(Element original:children(or.getDocumentElement(),"emulator")){
+            Element local=find(rr,"emulator",id(original),true);if(local==null)continue;
+            boolean usable=false;for(Element rule:children(original,"rule"))if("androidpackage".equals(rule.getAttribute("type")))for(Element entry:children(rule,"entry"))if(validComponent(entry.getTextContent().trim()))usable=true;
+            if(!usable)continue;
+            for(Element rule:children(local,"rule"))if("androidpackage".equals(rule.getAttribute("type")))for(Element entry:children(rule,"entry"))if(emptySystem(entry)){rule.removeChild(entry);removed++;rulesChanged=true;}
+        }
+        Config repaired=new Config(rulesChanged?serialize(rd):rules,systemsChanged?serialize(sd):systems);
+        Config source=sourceChanged?new Config(official.rules,serialize(os)):official;
+        Merge result=repaired.merge(source);result.repaired=filled;result.emptyBlocks=removed;return result;
+    }
+    private static boolean blankText(Element e){
+        for(Node n=e.getFirstChild();n!=null;n=n.getNextSibling())if(n.getNodeType()!=Node.TEXT_NODE||!n.getTextContent().trim().isEmpty())return false;
+        return true;
     }
     public Merge merge(Config remote)throws Exception{
         if(!remote.validate().ok())throw new IOException(remote.validate().detail());
