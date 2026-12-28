@@ -1,3 +1,10 @@
+# Validación 1.10 — parámetros tipados de prueba local de ROM
+- Reproducido en 1.9: el comando oficial de DuckStation, que incluye EXTRABOOL_resumeState=false y EXTRA_bootPath=ROMSAF, no emitía ningún Intent al pulsar Probar el comando. El simulador solo reconocía parámetros de texto.
+- Los tipos de argumento se contrastaron con el código oficial ES-DE (`es-app/src/FileData.cpp`, https://gitlab.com/es-de/emulationstation-de/-/blob/master/es-app/src/FileData.cpp). Los booleanos literales y enteros de 32 bits literales se transmiten como tipos Android boolean/int, no cadenas. Se mantienen los argumentos de texto, URI, acción, categoría, MIME y flags soportados.
+- Los valores inválidos, repetidos o dinámicos no envían un Intent. Las inyecciones, arrays con variables internas y otros parámetros complejos siguen necesitando prueba desde ES-DE. No se altera el comando de catálogo ni la detección de actividades.
+- Tres regresiones Android: recorrido del asistente de DuckStation con ROM URI sintética y confirmación negativa; prueba de varios tipos de argumento en la misma Intent; rechazo de seis casos inválidos/dinámicos sin registrar éxito. Se verifican componente, extras tipados, flags, URI y ClipData. El envío del Intent no registra por sí solo un juego cargado. No se ejecutó una ROM real ni un emulador físico.
+- 97 pruebas JVM y 56 pruebas Android simuladas (29 menús, 17 SAF, 9 detector, 1 interoperabilidad XML). Total: 153.
+
 # Validación 1.9 — guardar copias ZIP tras recreación de Android
 - Reproducido en 1.8: al elegir Guardar ZIP en Copias y recrearse la actividad mientras el selector Android estaba abierto, el documento de destino quedaba vacío. El archivo seleccionado solo se conservaba en memoria.
 - Se guarda en el estado de la actividad el nombre y la huella SHA-256 de la copia exacta elegida. Al volver del selector se comprueba esa copia local (no se elige la última), antes de abrir el destino, y se limpia el estado pendiente también al cancelar. No se aceptan rutas externas ni archivos ajenos al directorio privado de copias.

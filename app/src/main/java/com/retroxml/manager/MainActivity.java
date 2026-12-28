@@ -114,7 +114,7 @@ public class MainActivity extends Activity {
         root.setOnApplyWindowInsetsListener((v,in)->{v.setPadding(0,in.getSystemWindowInsetTop(),0,in.getSystemWindowInsetBottom());return in;});
         LinearLayout banner=new LinearLayout(this);banner.setGravity(Gravity.CENTER_VERTICAL);banner.setPadding(dp(16),dp(12),dp(16),dp(12));banner.setBackground(box(0xff171831,0,0));root.addView(banner,new LinearLayout.LayoutParams(-1,-2));
         ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.esde_logo);logo.setContentDescription("Logo ES-DE");banner.addView(logo,new LinearLayout.LayoutParams(dp(54),dp(54)));
-        LinearLayout title=new LinearLayout(this);title.setOrientation(1);title.setPadding(dp(12),0,0,0);title.addView(text("RETRO XML",24,PINK,true));title.addView(text("ES-DE · 1.9",12,TEAL,true));banner.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        LinearLayout title=new LinearLayout(this);title.setOrientation(1);title.setPadding(dp(12),0,0,0);title.addView(text("RETRO XML",24,PINK,true));title.addView(text("ES-DE · 1.10",12,TEAL,true));banner.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         bar=new LinearLayout(this);bar.setPadding(dp(7),dp(7),dp(7),dp(7));
         for(String p:new String[]{"Inicio","Detectar","Editar","Copias"}){TextView b=text(p.equals("Detectar")?"Emuladores":p,12,p.equals(page)?TEAL:MUTED,true);b.setGravity(Gravity.CENTER);b.setMinHeight(dp(45));b.setBackground(box(p.equals(page)?0xff24354b:CARD,p.equals(page)?TEAL:0xff35405e,7));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(45),1);lp.setMargins(dp(2),0,dp(2),0);bar.addView(b,lp);b.setOnClickListener(v->navigate(p));}
         root.addView(bar,new LinearLayout.LayoutParams(-1,-2));scroll=new ScrollView(this);scroll.setFillViewport(true);body=new LinearLayout(this);body.setOrientation(1);body.setPadding(dp(15),dp(10),dp(15),dp(24));scroll.addView(body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));setContentView(root);root.requestApplyInsets();
@@ -344,15 +344,41 @@ public class MainActivity extends Activity {
             if(!key.equals(Config.firstRule(cmd))||key.isEmpty())throw new IOException("Elige un comando que empiece por la regla exclusiva seleccionada.");
             if(work.emulatorEntries().containsKey(key)&&!work.exclusiveRule(key,currentCandidate.component))throw new IOException("La regla apunta a otras variantes. Usa una regla exclusiva para probar y añadir esta actividad.");
             String action="android.intent.action.MAIN";String mime=null,data=null;int flags=Intent.FLAG_GRANT_READ_URI_PERMISSION;
-            Map<String,String> extras=new LinkedHashMap<>();List<String> cats=new ArrayList<>();
+            Map<String,Object> extras=new LinkedHashMap<>();List<String> cats=new ArrayList<>();
             String[] tokens=cmd.split("\\s+");if(tokens.length<1||!tokens[0].matches("%EMULATOR_[A-Za-z0-9_!+.-]+%"))throw new IOException("Comando no válido");
-            for(int i=1;i<tokens.length;i++){String t=tokens[i];if(t.startsWith("%ACTION%="))action=t.substring(9);else if(t.startsWith("%DATA%="))data=t.substring(7);else if(t.startsWith("%MIMETYPE%="))mime=t.substring(11);else if(t.startsWith("%CATEGORY%="))cats.add(t.substring(11));else if(t.equals("%ACTIVITY_CLEAR_TASK%"))flags|=Intent.FLAG_ACTIVITY_CLEAR_TASK|Intent.FLAG_ACTIVITY_NEW_TASK;else if(t.equals("%ACTIVITY_CLEAR_TOP%"))flags|=Intent.FLAG_ACTIVITY_CLEAR_TOP;else if(t.startsWith("%EXTRA_")&&t.contains("%=")){int p=t.indexOf("%=");extras.put(t.substring(7,p),t.substring(p+2));}else throw new IOException("Este comando complejo debe probarse desde ES-DE: "+t);}
+            for(int j=1;j<tokens.length;j++){
+                String t=tokens[j];
+                if(t.startsWith("%ACTION%="))action=t.substring(9);
+                else if(t.startsWith("%DATA%="))data=t.substring(7);
+                else if(t.startsWith("%MIMETYPE%="))mime=t.substring(11);
+                else if(t.startsWith("%CATEGORY%="))cats.add(t.substring(11));
+                else if(t.equals("%ACTIVITY_CLEAR_TASK%"))flags|=Intent.FLAG_ACTIVITY_CLEAR_TASK|Intent.FLAG_ACTIVITY_NEW_TASK;
+                else if(t.equals("%ACTIVITY_CLEAR_TOP%"))flags|=Intent.FLAG_ACTIVITY_CLEAR_TOP;
+                else if(t.startsWith("%EXTRA_")||t.startsWith("%EXTRABOOL_")||t.startsWith("%EXTRAINTEGER_")){
+                    String prefix=t.startsWith("%EXTRABOOL_")?"%EXTRABOOL_":t.startsWith("%EXTRAINTEGER_")?"%EXTRAINTEGER_":"%EXTRA_";
+                    int end=t.indexOf("%=",prefix.length());
+                    if(end<0||end==prefix.length()||end+2==t.length())throw new IOException("Parámetro de lanzamiento incompleto: "+t);
+                    String name=t.substring(prefix.length(),end),value=t.substring(end+2);
+                    if(name.contains("%")||name.contains("=")||extras.containsKey(name))throw new IOException("Nombre de parámetro no válido o repetido: "+name);
+                    // ES-DE has distinct String, boolean and integer extras. Do not send typed values as strings.
+                    if(prefix.equals("%EXTRABOOL_")){
+                        if(!value.equals("true")&&!value.equals("false"))throw new IOException("El parámetro booleano "+name+" debe ser true o false literales. Los valores dinámicos se prueban desde ES-DE.");
+                        extras.put(name,Boolean.valueOf(value));
+                    }else if(prefix.equals("%EXTRAINTEGER_")){
+                        if(!value.matches("-?[0-9]+"))throw new IOException("El parámetro entero "+name+" necesita un número literal. Los valores dinámicos se prueban desde ES-DE.");
+                        try{extras.put(name,Integer.valueOf(value));}catch(NumberFormatException e){throw new IOException("Entero fuera de rango: "+name);}
+                    }else extras.put(name,value);
+                }else throw new IOException("Este comando complejo debe probarse desde ES-DE: "+t);
+            }
             Intent i=new Intent(action);i.setComponent(ComponentName.unflattenFromString(currentCandidate.component));i.addFlags(flags);
             i.setClipData(ClipData.newRawUri("ROM local",testRom));for(String cat:cats)i.addCategory(cat);
             if(data!=null){Uri u=data.equals("%ROM%")?Uri.fromFile(new File(physical())):uriFor(data);if(data.equals("%ROM%"))throw new IOException("Android no permite compartir file:// desde esta app. Prueba la ruta física desde ES-DE.");if(mime!=null)i.setDataAndType(u,mime);else i.setData(u);}
             else if(mime!=null)i.setType(mime);
-            for(Map.Entry<String,String> e:extras.entrySet()){
-                String val=e.getValue();if(val.equals("%ROM%"))val=physical();else if(val.equals("%ROMSAF%")||val.equals("%ROMPROVIDER%"))val=testRom.toString();else if(val.contains("%"))throw new IOException("Parámetro de ES-DE no simulable: "+val);
+            for(Map.Entry<String,Object> e:extras.entrySet()){
+                Object value=e.getValue();
+                if(value instanceof Boolean){i.putExtra(e.getKey(),(boolean)(Boolean)value);continue;}
+                if(value instanceof Integer){i.putExtra(e.getKey(),(int)(Integer)value);continue;}
+                String val=(String)value;if(val.equals("%ROM%"))val=physical();else if(val.equals("%ROMSAF%")||val.equals("%ROMPROVIDER%"))val=testRom.toString();else if(val.contains("%"))throw new IOException("Parámetro de ES-DE no simulable: "+val);
                 i.putExtra(e.getKey(),val);
             }
             pendingKey=testKey(currentCandidate.component,cmd);startActivity(i);launchPending=true;testState="Intent enviado · comprueba si cargó el juego";status.setText(testState);

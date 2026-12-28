@@ -166,4 +166,57 @@ public class MenuJourneyTest {
         saved=new org.json.JSONArray(a.getPreferences(0).getString("sources","[]"));assertEquals(1,saved.length());assertEquals("feature/branch",saved.getJSONObject(0).getString("ref"));
     }
 
+    EditText wizardField(String name)throws Exception{
+        java.lang.reflect.Field field=MainActivity.class.getDeclaredField(name);field.setAccessible(true);return (EditText)field.get(a);
+    }
+    android.net.Uri pickSyntheticRom()throws Exception{
+        click("Seleccionar ROM local");
+        org.robolectric.shadows.ShadowActivity.IntentForResult request=org.robolectric.Shadows.shadowOf(a).getNextStartedActivityForResult();
+        assertNotNull(request);assertEquals(13,request.requestCode);
+        android.net.Uri rom=android.net.Uri.parse("content://example.roms/document/test.bin");
+        a.onActivityResult(13,Activity.RESULT_OK,new android.content.Intent().setData(rom));idle();while(org.robolectric.Shadows.shadowOf(a).getNextStartedActivity()!=null){}return rom;
+    }
+    @Test public void duckStationOfficialCommandDispatchesCorrectBooleanExtra()throws Exception{
+        String pkg="com.github.stenzek.duckstation",cls=pkg+".EmulationActivity";
+        openWizard(pkg,cls,"DuckStation");
+        String command=wizardField("cmdField").getText().toString();assertTrue(command,command.contains("%EXTRABOOL_resumeState%=false"));assertTrue(command.contains("%EXTRA_bootPath%=%ROMSAF%"));
+        android.net.Uri rom=pickSyntheticRom();click("Probar el comando");idle();
+        android.content.Intent intent=org.robolectric.Shadows.shadowOf(a).getNextStartedActivity();
+        assertNotNull("El comando oficial de DuckStation debe poder probarse localmente",intent);
+        assertEquals(new android.content.ComponentName(pkg,cls),intent.getComponent());
+        assertTrue(intent.hasExtra("resumeState"));assertEquals(Boolean.FALSE,intent.getExtras().get("resumeState"));
+        assertEquals(rom.toString(),intent.getStringExtra("bootPath"));assertEquals(rom,intent.getClipData().getItemAt(0).getUri());
+        assertTrue((intent.getFlags()&android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)!=0);
+        assertTrue((intent.getFlags()&android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK)!=0);
+        assertTrue((intent.getFlags()&android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP)!=0);
+        assertFalse("Enviar Intent no es confirmar carga",a.getPreferences(0).getAll().keySet().stream().anyMatch(k->k.startsWith("verified:")));
+        a.onResume();idle();AlertDialog confirm=ShadowAlertDialog.getLatestAlertDialog();assertEquals("¿Arrancó el juego?",String.valueOf(org.robolectric.Shadows.shadowOf(confirm).getTitle()));
+        confirm.getButton(DialogInterface.BUTTON_NEGATIVE).performClick();idle();assertFalse(a.getPreferences(0).getAll().keySet().stream().anyMatch(k->k.startsWith("verified:")));
+    }
+
+    @Test public void typedLiteralExtrasPreserveIntentTypesAndUri()throws Exception{
+        String pkg="example.unknown.emulator",cls=pkg+".LaunchGame";
+        openWizard(pkg,cls,"Emulador sintético");
+        String prefix="%EMULATOR_"+wizardField("ruleField").getText().toString()+"%";
+        wizardField("cmdField").setText(prefix+" %ACTION%=android.intent.action.VIEW %CATEGORY%=android.intent.category.DEFAULT %MIMETYPE%=application/octet-stream %DATA%=%ROMSAF% %EXTRABOOL_autoStartGame%=true %EXTRAINTEGER_slot%=-2 %EXTRA_slotName%=demo");
+        android.net.Uri rom=pickSyntheticRom();click("Probar el comando");idle();
+        android.content.Intent intent=org.robolectric.Shadows.shadowOf(a).getNextStartedActivity();assertNotNull(intent);
+        assertEquals(new android.content.ComponentName(pkg,cls),intent.getComponent());
+        assertEquals(android.content.Intent.ACTION_VIEW,intent.getAction());assertEquals(rom,intent.getData());assertEquals("application/octet-stream",intent.getType());
+        assertTrue(intent.hasCategory(android.content.Intent.CATEGORY_DEFAULT));assertEquals(Boolean.TRUE,intent.getExtras().get("autoStartGame"));
+        assertEquals(Integer.valueOf(-2),intent.getExtras().get("slot"));assertEquals("demo",intent.getStringExtra("slotName"));
+    }
+    @Test public void invalidTypedAndDynamicExtrasNeverLaunchOrRecordSuccess()throws Exception{
+        openWizard("example.unknown.emulator","example.unknown.emulator.LaunchGame","Emulador sintético");
+        String prefix="%EMULATOR_"+wizardField("ruleField").getText().toString()+"% %ACTION%=android.intent.action.VIEW %DATA%=%ROMSAF% ";
+        pickSyntheticRom();
+        for(String invalid:new String[]{"%EXTRABOOL_flag%=maybe","%EXTRAINTEGER_slot%=2147483648","%EXTRAINTEGER_app_id%=%INJECT%=%ROM%","%EXTRABOOL_flag%=true %EXTRA_flag%=other","%EXTRAARRAY_args%=-r,%INJECT%=%BASENAME%.psvita","%EXTRA_bootPath%=%EXTERNALDATA%/file"}){
+            wizardField("cmdField").setText(prefix+invalid);click("Probar el comando");idle();
+            AlertDialog error=ShadowAlertDialog.getLatestAlertDialog();assertNotNull(invalid,error);assertEquals("No se pudo completar",String.valueOf(org.robolectric.Shadows.shadowOf(error).getTitle()));
+            assertNull("No debe lanzar: "+invalid,org.robolectric.Shadows.shadowOf(a).getNextStartedActivity());
+            assertFalse(a.getPreferences(0).getAll().keySet().stream().anyMatch(k->k.startsWith("verified:")));
+            error.getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();
+        }
+    }
+
 }
