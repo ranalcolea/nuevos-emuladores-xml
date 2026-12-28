@@ -121,7 +121,7 @@ public class MainActivity extends Activity {
         root.setOnApplyWindowInsetsListener((v,in)->{v.setPadding(0,in.getSystemWindowInsetTop(),0,in.getSystemWindowInsetBottom());return in;});
         LinearLayout banner=new LinearLayout(this);banner.setGravity(Gravity.CENTER_VERTICAL);banner.setPadding(dp(16),dp(12),dp(16),dp(12));banner.setBackground(box(0xff171831,0,0));root.addView(banner,new LinearLayout.LayoutParams(-1,-2));
         ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.esde_logo);logo.setContentDescription("Logo ES-DE");banner.addView(logo,new LinearLayout.LayoutParams(dp(54),dp(54)));
-        LinearLayout title=new LinearLayout(this);title.setOrientation(1);title.setPadding(dp(12),0,0,0);title.addView(text("RETRO XML",24,PINK,true));title.addView(text("ES-DE · 1.13",12,TEAL,true));banner.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        LinearLayout title=new LinearLayout(this);title.setOrientation(1);title.setPadding(dp(12),0,0,0);title.addView(text("RETRO XML",24,PINK,true));title.addView(text("ES-DE · 1.14",12,TEAL,true));banner.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         bar=new LinearLayout(this);bar.setPadding(dp(7),dp(7),dp(7),dp(7));
         for(String p:new String[]{"Inicio","Detectar","Editar","Copias"}){TextView b=text(p.equals("Detectar")?"Emuladores":p,12,p.equals(page)?TEAL:MUTED,true);b.setGravity(Gravity.CENTER);b.setMinHeight(dp(45));b.setBackground(box(p.equals(page)?0xff24354b:CARD,p.equals(page)?TEAL:0xff35405e,7));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(45),1);lp.setMargins(dp(2),0,dp(2),0);bar.addView(b,lp);b.setOnClickListener(v->navigate(p));}
         root.addView(bar,new LinearLayout.LayoutParams(-1,-2));scroll=new ScrollView(this);scroll.setFillViewport(true);body=new LinearLayout(this);body.setOrientation(1);body.setPadding(dp(15),dp(10),dp(15),dp(24));scroll.addView(body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));setContentView(root);root.requestApplyInsets();
@@ -534,10 +534,26 @@ public class MainActivity extends Activity {
         LinearLayout bar=new LinearLayout(this);bar.setOrientation(0);body.addView(bar);
         Button prev=new Button(this),next=new Button(this);for(Button b:new Button[]{prev,next}){b.setAllCaps(false);b.setTextColor(TEXT);b.setBackground(box(CARD,0xff35405e,8));bar.addView(b,new LinearLayout.LayoutParams(0,dp(48),1));}
         prev.setText("Anterior");next.setText("Siguiente");
-        Runnable retain=()->pages.replace(index[0],ed.getText().toString());
-        Runnable refresh=()->{position.setText("Página "+(index[0]+1)+" de "+pages.size());ed.setText(pages.page(index[0]));ed.setSelection(0);ed.scrollTo(0,0);prev.setEnabled(index[0]>0);next.setEnabled(index[0]<pages.size()-1);};
-        prev.setOnClickListener(v->{retain.run();index[0]--;refresh.run();});next.setOnClickListener(v->{retain.run();index[0]++;refresh.run();});refresh.run();
-        button(body,"Ir a página",MUTED,()->{EditText number=new EditText(this);number.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);number.setText(Integer.toString(index[0]+1));new AlertDialog.Builder(this).setTitle("Página (1–"+pages.size()+")").setView(number).setPositiveButton("Ir",(d,w)->{try{int i=Integer.parseInt(number.getText().toString())-1;if(i<0||i>=pages.size())throw new IllegalArgumentException();retain.run();index[0]=i;refresh.run();}catch(Exception e){msg("Número de página no válido");}}).setNegativeButton("Cancelar",null).show();});
+        Runnable controls=()->{
+            boolean split=XmlPages.needsReflow(ed.getText().toString());
+            String label="Página "+(index[0]+1)+" de "+pages.size()+(split?" · se dividirá al navegar":"");
+            if(!label.contentEquals(position.getText()))position.setText(label);
+            prev.setEnabled(index[0]>0);next.setEnabled(index[0]<pages.size()-1||split);
+        };
+        Runnable refresh=()->{ed.setText(pages.page(index[0]));ed.setSelection(0);ed.scrollTo(0,0);controls.run();};
+        Runnable retain=()->{
+            // After a split, replace the visible text with just its current chunk. Otherwise
+            // revisiting the same page or cancelling Back could append the other chunks again.
+            if(pages.replace(index[0],ed.getText().toString()))refresh.run();else controls.run();
+        };
+        ed.addTextChangedListener(new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence t,int st,int c,int a){}
+            public void onTextChanged(CharSequence t,int st,int before,int count){}
+            public void afterTextChanged(android.text.Editable e){controls.run();}
+        });
+        prev.setOnClickListener(v->{retain.run();if(index[0]>0)index[0]--;refresh.run();});
+        next.setOnClickListener(v->{retain.run();if(index[0]<pages.size()-1)index[0]++;refresh.run();});refresh.run();
+        button(body,"Ir a página",MUTED,()->{retain.run();EditText number=new EditText(this);number.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);number.setText(Integer.toString(index[0]+1));new AlertDialog.Builder(this).setTitle("Página (1–"+pages.size()+")").setView(number).setPositiveButton("Ir",(d,w)->{try{int i=Integer.parseInt(number.getText().toString())-1;if(i<0||i>=pages.size())throw new IllegalArgumentException();retain.run();index[0]=i;refresh.run();}catch(Exception e){msg("Número de página no válido");}}).setNegativeButton("Cancelar",null).show();});
         button(body,"Aceptar cambios",TEAL,()->{try{retain.run();acceptRaw(rules,pages.join());}catch(Exception e){error(e);}});
         editGuard=()->{retain.run();return !initial.equals(pages.join());};button(body,"Cancelar",MUTED,()->navigate("Editar"));
     }

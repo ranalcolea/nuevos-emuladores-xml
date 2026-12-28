@@ -339,4 +339,40 @@ public class MenuJourneyTest {
         click("Añadir a ES-DE");AlertDialog confirm=ShadowAlertDialog.getLatestAlertDialog();assertTrue(String.valueOf(org.robolectric.Shadows.shadowOf(confirm).getMessage()).contains("Comando no verificado"));
     }
 
+    @Test public void largePasteCanBePagedWithoutLosingOrDuplicatingXml()throws Exception{
+        java.lang.reflect.Field field=MainActivity.class.getDeclaredField("work");field.setAccessible(true);
+        field.set(a,new com.retroxml.manager.Config("<ruleList/>","<systemList/>"));
+        click("Editar");xml(1);EditText ed=editor(a.getWindow().getDecorView());
+        assertFalse(find("Siguiente").isEnabled());
+        String pasted="<systemList>\r\n<!-- "+String.join("",java.util.Collections.nCopies(16000,"😀"))+" -->\r\n</systemList>";
+        ed.setText(pasted);idle();
+        assertTrue("El XML pegado en una sola página debe permitir avanzar por páginas",find("Siguiente").isEnabled());
+        click("Siguiente");assertTrue(ed.length()<=10001);assertFalse(Character.isLowSurrogate(ed.getText().charAt(0)));assertFalse(Character.isHighSurrogate(ed.getText().charAt(ed.length()-1)));
+        click("Anterior");assertTrue(ed.length()<=10001);
+        click("Ir a página");AlertDialog dialog=ShadowAlertDialog.getLatestAlertDialog();EditText number=widget(dialog.getWindow().getDecorView(),EditText.class);assertNotNull(number);number.setText("4");dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();assertTrue(ed.getText().toString().contains("</systemList>"));
+        click("Aceptar cambios");has("Editar configuración");
+        com.retroxml.manager.Config saved=Storage.readZip(new java.io.FileInputStream(new java.io.File(a.getFilesDir(),"draft.zip")));
+        assertEquals(pasted,saved.systems);assertEquals("<ruleList/>",saved.rules);
+    }
+
+    @Test public void carriageReturnOnlyXmlIsPagedAndPreservedExactly()throws Exception{
+        String original="<systemList>\r<!--"+String.join("",java.util.Collections.nCopies(165,"línea\r"))+"-->\r</systemList>";
+        java.lang.reflect.Field field=MainActivity.class.getDeclaredField("work");field.setAccessible(true);field.set(a,new com.retroxml.manager.Config("<ruleList/>",original));
+        click("Editar");xml(1);EditText ed=editor(a.getWindow().getDecorView());
+        assertTrue(find("Siguiente").isEnabled());assertTrue(ed.getText().toString().chars().filter(c->c=='\r').count()<=70);
+        click("Siguiente");assertTrue(ed.getText().toString().chars().filter(c->c=='\r').count()<=70);
+        click("Anterior");click("Aceptar cambios");has("Editar configuración");
+        com.retroxml.manager.Config saved=Storage.readZip(new java.io.FileInputStream(new java.io.File(a.getFilesDir(),"draft.zip")));assertEquals(original,saved.systems);
+    }
+    @Test public void cancelLeavingReflowedEditorDoesNotDuplicatePastedText()throws Exception{
+        java.lang.reflect.Field field=MainActivity.class.getDeclaredField("work");field.setAccessible(true);field.set(a,new com.retroxml.manager.Config("<ruleList/>","<systemList/>"));
+        click("Editar");xml(1);EditText ed=editor(a.getWindow().getDecorView());
+        String pasted="<systemList>\n<!--"+String.join("",java.util.Collections.nCopies(26000,"x"))+"-->\n</systemList>";
+        ed.setText(pasted);idle();assertTrue(find("Siguiente").isEnabled());
+        a.onBackPressed();AlertDialog confirm=ShadowAlertDialog.getLatestAlertDialog();assertEquals("Salir sin aceptar",String.valueOf(org.robolectric.Shadows.shadowOf(confirm).getTitle()));
+        confirm.getButton(DialogInterface.BUTTON_NEGATIVE).performClick();idle();has("es_systems.xml");assertTrue(ed.length()<=10001);
+        click("Siguiente");click("Anterior");click("Aceptar cambios");has("Editar configuración");
+        com.retroxml.manager.Config saved=Storage.readZip(new java.io.FileInputStream(new java.io.File(a.getFilesDir(),"draft.zip")));assertEquals(pasted,saved.systems);
+    }
+
 }

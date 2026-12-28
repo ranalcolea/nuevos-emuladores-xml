@@ -1,3 +1,9 @@
+# Validación 1.14 — paginación del editor XML después de pegar texto
+- Reproducido en 1.13: al pegar un XML largo en una configuración de una sola página, Siguiente seguía desactivado; la página podía crecer indefinidamente sin repartirse. Se mantiene la edición normal de la página y, cuando crece sustancialmente (más de 20.000 caracteres UTF-16 o 140 saltos), se anuncia y habilita la división al navegar.
+- La división inserta las nuevas páginas en el mismo lugar, sin añadir ni eliminar caracteres ni duplicar el texto al volver o cancelar una salida. Se conservan caracteres Unicode suplementarios, CRLF y saltos CR solos, que ahora cuentan como líneas.
+- Tres regresiones Android: pegar un XML de más de 32.000 caracteres UTF-16 incluyendo emojis, recorrer y saltar a otra página, aceptar y comprobar texto exacto; abrir XML con saltos CR y conservarlos; cancelar la salida tras dividir un pegado y guardar sin duplicados. Las ediciones pequeñas y navegación anterior siguen pasando.
+- 97 pruebas JVM y 70 pruebas Android simuladas (40 menús, 20 SAF, 9 detector/partición, 1 interoperabilidad XML). Total: 167. Mismo detector, firma, catálogo y escritura de ES-DE. No es prueba en teléfono físico.
+
 # Validación 1.13 — recuperación de copias locales con XML dañados
 - Reproducido en 1.12: una copia local que conserva los XML truncados como respaldo no se podía restaurar para corregir, porque la restauración exigía que fueran válidos antes de abrirlos.
 - La selección de copia local comprueba su ZIP (dos XML raíz, límites, UTF-8 y duplicados) y muestra una confirmación específica. Si los XML están dañados, Abrir para reparar conserva automáticamente el borrador anterior y carga los archivos exactos en el editor local. No permite guardar en ES-DE hasta que los dos XML sean válidos. La restauración válida conserva el flujo de borrador.
