@@ -12,35 +12,85 @@ import java.util.zip.*;
 public final class Storage {
     final Context ctx; final ContentResolver resolver; final File state, backups;
     public Storage(Context c){ctx=c;resolver=c.getContentResolver();state=new File(c.getFilesDir(),"xmlstate");backups=new File(state,"backups");backups.mkdirs();}
-    private Uri child(Uri tree,String name)throws Exception{
-        String id=DocumentsContract.getTreeDocumentId(tree);
-        Uri list=DocumentsContract.buildChildDocumentsUriUsingTree(tree,id);
-        String[] cols={DocumentsContract.Document.COLUMN_DOCUMENT_ID,DocumentsContract.Document.COLUMN_DISPLAY_NAME,DocumentsContract.Document.COLUMN_MIME_TYPE};
-        Uri hit=null;
-        try(Cursor cur=resolver.query(list,cols,null,null,null)){
+    // A selected subdirectory may use a tree URI for the parent grant plus a document ID.
+    static String folderId(Uri tree){
+        List<String> segments=tree.getPathSegments();
+        if(segments.size()>=4&&"tree".equals(segments.get(0))&&"document".equals(segments.get(2)))return DocumentsContract.getDocumentId(tree);
+        return DocumentsContract.getTreeDocumentId(tree);
+    }
+    static String folderDescription(Uri tree){
+        if(tree==null)return "";
+        String id=folderId(tree);
+        return id.startsWith("primary:")?"Almacenamiento interno/"+id.substring(8):id;
+    }
+    static boolean sameDocument(Uri a,Uri b){
+        return a!=null&&b!=null&&Objects.equals(a.getAuthority(),b.getAuthority())&&DocumentsContract.getDocumentId(a).equals(DocumentsContract.getDocumentId(b));
+    }
+    private static String fallbackName(Uri tree){
+        String id=folderId(tree);int i=Math.max(id.lastIndexOf('/'),id.lastIndexOf(':'));return id.substring(i+1);
+    }
+    static final class FolderInfo{
+        final Uri target,customSystems;final String name,description;final int count;
+        FolderInfo(Uri t,Uri custom,String n,String d,int c){target=t;customSystems=custom;name=n;description=d;count=c;}
+        boolean isCustom(){return "custom_systems".equals(name);}
+        boolean isEsdeParent(){return "ES-DE".equalsIgnoreCase(name)||"ESDE".equalsIgnoreCase(name);}
+        boolean mayInitialize(){return count==0&&customSystems==null&&!isEsdeParent();}
+    }
+    private static final String[] COLS={DocumentsContract.Document.COLUMN_DOCUMENT_ID,DocumentsContract.Document.COLUMN_DISPLAY_NAME,DocumentsContract.Document.COLUMN_MIME_TYPE};
+    private Uri document(Uri folder){return DocumentsContract.buildDocumentUriUsingTree(folder,folderId(folder));}
+    private Uri child(Uri tree,String name,boolean directory)throws Exception{
+        Uri list=DocumentsContract.buildChildDocumentsUriUsingTree(tree,folderId(tree));Uri hit=null;
+        try(Cursor cur=resolver.query(list,COLS,null,null,null)){
             if(cur==null)throw new IOException("No se puede listar la carpeta");
             while(cur.moveToNext())if(name.equals(cur.getString(1))){
                 if(hit!=null)throw new IOException("Nombre duplicado: "+name);
-                if(DocumentsContract.Document.MIME_TYPE_DIR.equals(cur.getString(2)))throw new IOException(name+" no es archivo");
+                boolean isDir=DocumentsContract.Document.MIME_TYPE_DIR.equals(cur.getString(2));
+                if(directory!=isDir)throw new IOException(name+(directory?" no es una carpeta":" no es archivo"));
                 hit=DocumentsContract.buildDocumentUriUsingTree(tree,cur.getString(0));
             }
         }return hit;
     }
-    public Config load(Uri dir)throws Exception{
+    private Uri child(Uri tree,String name)throws Exception{return child(tree,name,false);}
+    FolderInfo inspectFolder(Uri tree)throws Exception{
+        String name=fallbackName(tree);
+        try(Cursor cur=resolver.query(document(tree),COLS,null,null,null)){if(cur!=null&&cur.moveToFirst()){if(cur.getString(2)!=null&&!DocumentsContract.Document.MIME_TYPE_DIR.equals(cur.getString(2)))throw new IOException("Selecciona una carpeta, no un archivo");if(cur.getString(1)!=null&&!cur.getString(1).isEmpty())name=cur.getString(1);}}catch(RuntimeException ignored){/* Some providers expose children but not root metadata. */}
+        String desc=folderDescription(tree);if(!desc.endsWith(name))desc=name+" · "+desc;
+        Uri custom="custom_systems".equals(name)?null:child(tree,"custom_systems",true);
+        return new FolderInfo(tree,custom,name,desc,present(tree));
+    }
+    private Uri[] pairUris(Uri dir)throws Exception{
         Uri a=child(dir,Config.RULES),b=child(dir,Config.SYSTEMS);
         if(a==null||b==null)throw new IOException("Selecciona la carpeta custom_systems que contiene los dos XML.");
-        return new Config(Config.read(resolver.openInputStream(a)),Config.read(resolver.openInputStream(b)));
+        if(sameDocument(a,b))throw new IOException("El proveedor devolvió el mismo documento para ambos XML.");
+        return new Uri[]{a,b};
     }
+    private byte[] readBytes(Uri uri)throws Exception{
+        try(InputStream in=resolver.openInputStream(uri)){
+            if(in==null)throw new IOException("No se puede leer el XML");
+            ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] buffer=new byte[8192];int n;
+            while((n=in.read(buffer))!=-1){if(out.size()+n>Config.LIMIT)throw new IOException("XML demasiado grande");out.write(buffer,0,n);}
+            return out.toByteArray();
+        }
+    }
+    private Config loadPair(Uri[] u)throws Exception{return new Config(Config.decode(readBytes(u[0])),Config.decode(readBytes(u[1])));}
+    public Config load(Uri dir)throws Exception{return loadPair(pairUris(dir));}
     public int present(Uri dir)throws Exception{return (child(dir,Config.RULES)==null?0:1)+(child(dir,Config.SYSTEMS)==null?0:1);}
-    public Config initialize(Uri tree,Config c)throws Exception{
+    private static final String[] NAMES={Config.RULES,Config.SYSTEMS};
+    public synchronized Config initialize(Uri tree,Config c)throws Exception{
         if(pending())throw new IOException("Recupera antes la operación pendiente");
-        if(present(tree)!=0)throw new IOException("La carpeta ya contiene algún XML. No se sobrescribirá.");
+        FolderInfo info=inspectFolder(tree);
+        if(!info.mayInitialize())throw new IOException("No se puede inicializar esta carpeta. Elige custom_systems vacía, sin XML preexistentes.");
         if(!c.validate().ok())throw new IOException(c.validate().detail());
-        Uri parent=DocumentsContract.buildDocumentUriUsingTree(tree,DocumentsContract.getTreeDocumentId(tree));List<Uri> created=new ArrayList<>();
+        Uri parent=document(tree);List<Uri> created=new ArrayList<>();
         try{
-            Uri a=DocumentsContract.createDocument(resolver,parent,"text/xml",Config.RULES);if(a==null)throw new IOException("No se pudo crear "+Config.RULES);created.add(a);
-            Uri b=DocumentsContract.createDocument(resolver,parent,"text/xml",Config.SYSTEMS);if(b==null)throw new IOException("No se pudo crear "+Config.SYSTEMS);created.add(b);
-            write(tree,Config.RULES,c.rules);write(tree,Config.SYSTEMS,c.systems);Config actual=load(tree);if(!same(c,actual))throw new IOException("La comprobación no coincide");return actual;
+            for(String name:NAMES){Uri u=DocumentsContract.createDocument(resolver,parent,"text/xml",name);if(u==null)throw new IOException("No se pudo crear "+name);created.add(u);}
+            Uri[] actual=pairUris(tree);Uri[] own=created.toArray(new Uri[0]);
+            // Some providers auto-rename a new file if another file with that name appeared.
+            // Write only to the two identities just created, never to a competing existing file.
+            checkIdentities(actual,own);
+            writeUri(own[0],c.rules);writeUri(own[1],c.systems);
+            checkIdentities(pairUris(tree),own);
+            Config written=loadPair(own);if(!same(c,written))throw new IOException("La comprobación no coincide");return written;
         }catch(Exception e){for(Uri u:created)try{DocumentsContract.deleteDocument(resolver,u);}catch(Exception ignored){}throw new IOException("No se completó la creación. Revisa la carpeta; no se modificaron XML preexistentes. "+e.getMessage(),e);}
     }
     public boolean same(Config a,Config b){return a.rules.equals(b.rules)&&a.systems.equals(b.systems);}
@@ -56,39 +106,105 @@ public final class Storage {
     public boolean pending(){return new File(state,"pending.txt").exists();}
     void textFile(File f,String s)throws Exception{File tmp=new File(f.getParentFile(),f.getName()+".tmp");try(FileOutputStream o=new FileOutputStream(tmp)){o.write(s.getBytes(StandardCharsets.UTF_8));o.getFD().sync();}if(!tmp.renameTo(f))throw new IOException("No se pudo guardar registro");}
     String readFile(File f)throws Exception{return Config.read(new FileInputStream(f));}
-    private void write(Uri tree,String name,String data)throws Exception {
-        Uri u=child(tree,name);
-        if(u==null)throw new IOException("El archivo desapareció: "+name);
+    private void writeUri(Uri u,String data)throws Exception {
         try(OutputStream o=resolver.openOutputStream(u,"rwt")){if(o==null)throw new IOException("Sin permiso de escritura");o.write(data.getBytes(StandardCharsets.UTF_8));o.flush();}
+    }
+    private void checkIdentities(Uri[] found,Uri[] expected)throws IOException{
+        for(int i=0;i<2;i++)if(!sameDocument(found[i],expected[i]))throw new IOException("Cambió la identidad de "+NAMES[i]+". No se sobrescribió otro documento.");
+    }
+    private void checkCurrent(Uri tree,Uri[] documents,Config expected)throws Exception{
+        checkIdentities(pairUris(tree),documents);
+        if(!same(loadPair(documents),expected))throw new IOException("Los archivos cambiaron externamente. Recarga antes de guardar.");
+    }
+    private File journalFile(){return new File(state,"pending.txt");}
+    private File intendedFile(){return new File(state,"pending-next.zip");}
+    private static String value(Config c,int index){return index==0?c.rules:c.systems;}
+    private void writeIntended(Config c)throws Exception{
+        File tmp=new File(state,"pending-next.zip.tmp");
+        try(FileOutputStream s=new FileOutputStream(tmp)){writeZip(c,s);s.getFD().sync();}
+        if(!tmp.renameTo(intendedFile())||!same(c,readZipUnchecked(new FileInputStream(intendedFile()))))throw new IOException("No se pudo verificar el registro de destino");
+    }
+    private void journal(Uri tree,Uri[] documents,File backup,int touched)throws Exception{
+        org.json.JSONObject j=new org.json.JSONObject();
+        j.put("version",2);j.put("tree",tree.toString());j.put("backup",backup.getName());j.put("rules",documents[0].toString());j.put("systems",documents[1].toString());j.put("touched",touched);
+        textFile(journalFile(),j.toString());
+    }
+    private void finishJournal()throws IOException{
+        if(!journalFile().delete())throw new IOException("No se pudo cerrar el registro");
+        // Not a visible backup; the original .zip remains in backups.
+        intendedFile().delete();
+    }
+    private static boolean prefix(byte[] actual,byte[] intended){
+        if(actual.length>intended.length)return false;
+        for(int i=0;i<actual.length;i++)if(actual[i]!=intended[i])return false;
+        return true;
+    }
+    private void rollback(Uri tree,Uri[] documents,Config old,Config next,int touched)throws Exception{
+        if(touched==0)return;
+        // Restore only files the transaction attempted; try each independently and preserve any
+        // unexpected external contents or replacement documents instead of forcing a rollback.
+        List<String> conflicts=new ArrayList<>();
+        for(int i=0;i<2;i++)if((touched&(1<<i))!=0)try{
+            if(!sameDocument(child(tree,NAMES[i]),documents[i]))throw new IOException("Cambió la identidad de "+NAMES[i]);
+            byte[] current=readBytes(documents[i]),original=value(old,i).getBytes(StandardCharsets.UTF_8),intended=value(next,i).getBytes(StandardCharsets.UTF_8);
+            if(Arrays.equals(current,original))continue;
+            if(!prefix(current,intended))throw new IOException(NAMES[i]+" cambió después de la escritura. Se conservó su contenido y la copia anterior.");
+            writeUri(documents[i],value(old,i));
+            if(!Arrays.equals(readBytes(documents[i]),original))throw new IOException("No se verificó la recuperación de "+NAMES[i]);
+        }catch(Exception e){conflicts.add(NAMES[i]+": "+e.getMessage());}
+        if(!conflicts.isEmpty())throw new IOException(String.join(" / ",conflicts));
     }
     public synchronized File commit(Uri tree,Config expected,Config next)throws Exception {
         if(pending())throw new IOException("Hay una operación interrumpida. Recupera la copia antes de continuar.");
         if(!next.validate().ok())throw new IOException(next.validate().detail());
-        Config now=load(tree);if(!same(now,expected))throw new IOException("Los archivos cambiaron externamente. Recarga antes de guardar.");
-        File backup=newBackup(now);File journal=new File(state,"pending.txt");
-        textFile(journal,tree.toString()+"\n"+backup.getName());
+        Uri[] documents=pairUris(tree);Config now=loadPair(documents);
+        if(!same(now,expected))throw new IOException("Los archivos cambiaron externamente. Recarga antes de guardar.");
+        File backup=newBackup(now);writeIntended(next);int touched=0;journal(tree,documents,backup,touched);
         try {
-            if(!now.rules.equals(next.rules))write(tree,Config.RULES,next.rules);
-            if(!now.systems.equals(next.systems))write(tree,Config.SYSTEMS,next.systems);
-            if(!same(load(tree),next))throw new IOException("La lectura de comprobación no coincide.");
-            if(!journal.delete())throw new IOException("No se pudo cerrar el registro");
-            return backup;
+            checkCurrent(tree,documents,now);
+            if(!now.rules.equals(next.rules)){
+                journal(tree,documents,backup,touched|1);touched|=1;writeUri(documents[0],next.rules);
+                checkCurrent(tree,documents,new Config(next.rules,now.systems));
+            }
+            if(!now.systems.equals(next.systems)){
+                checkCurrent(tree,documents,new Config(next.rules,now.systems));
+                journal(tree,documents,backup,touched|2);touched|=2;writeUri(documents[1],next.systems);
+            }
+            checkCurrent(tree,documents,next);
         }catch(Exception e){
-            try{
-                write(tree,Config.RULES,now.rules);write(tree,Config.SYSTEMS,now.systems);
-                if(same(load(tree),now))journal.delete();
-            }catch(Exception ignored){}
-            throw new IOException("No se guardó correctamente. Copia disponible: "+backup.getName()+". "+e.getMessage(),e);
+            String status;
+            try{rollback(tree,documents,now,next,touched);finishJournal();status="Se restauraron solo los archivos modificados por esta operación.";}
+            catch(Exception recovery){status="Recuperación pendiente: "+recovery.getMessage()+". Se mantiene la copia anterior y no se fuerza la escritura.";}
+            throw new IOException("No se guardó correctamente. "+e.getMessage()+" "+status+" Copia: "+backup.getName(),e);
         }
+        // If recording completion fails, don't roll back a pair already verified as saved.
+        finishJournal();return backup;
     }
-    public synchronized void recover()throws Exception{
-        File journal=new File(state,"pending.txt");String[] x=readFile(journal).split("\n");
-        if(x.length!=2||!x[1].matches("[0-9]+-[0-9a-f]{6}\\.zip"))throw new IOException("Registro no válido");
-        Uri tree=Uri.parse(x[0]);Config old=readZipUnchecked(new FileInputStream(new File(backups,x[1])));
-        // Caller explicitly requests rollback.
-        write(tree,Config.RULES,old.rules);write(tree,Config.SYSTEMS,old.systems);
-        if(!same(load(tree),old))throw new IOException("Recuperación no verificada; conserva el ZIP");
-        if(!journal.delete())throw new IOException("No se pudo cerrar el registro");
+    boolean pendingIsLegacy()throws Exception{return !readFile(journalFile()).trim().startsWith("{");}
+    Uri pendingTarget()throws Exception{
+        String raw=readFile(journalFile());
+        return Uri.parse(raw.trim().startsWith("{")?new org.json.JSONObject(raw).getString("tree"):raw.split("\n",2)[0]);
+    }
+    public synchronized Uri recover()throws Exception{
+        String raw=readFile(journalFile());
+        if(!raw.trim().startsWith("{")){
+            // Legacy 1.5 and earlier: take a fresh backup before an explicitly requested restore.
+            String[] x=raw.split("\n");
+            if(x.length!=2||!x[1].matches("[0-9]+-[0-9a-f]{6}\\.zip"))throw new IOException("Registro no válido");
+            Uri tree=Uri.parse(x[0]);Config old=readZipUnchecked(new FileInputStream(new File(backups,x[1])));
+            Uri[] docs=pairUris(tree);Config current=loadPair(docs);newBackup(current);
+            if(!same(current,old)){checkCurrent(tree,docs,current);writeUri(docs[0],old.rules);checkCurrent(tree,docs,new Config(old.rules,current.systems));writeUri(docs[1],old.systems);}
+            checkCurrent(tree,docs,old);finishJournal();return tree;
+        }
+        org.json.JSONObject j=new org.json.JSONObject(raw);
+        if(j.getInt("version")!=2)throw new IOException("Registro no válido");
+        String name=j.getString("backup");if(!name.matches("[0-9]+-[0-9a-f]{6}\\.zip"))throw new IOException("Registro no válido");
+        Uri tree=Uri.parse(j.getString("tree"));Uri[] docs={Uri.parse(j.getString("rules")),Uri.parse(j.getString("systems"))};
+        int touched=j.getInt("touched");if(touched<0||touched>3)throw new IOException("Registro no válido");
+        Config old=readZipUnchecked(new FileInputStream(new File(backups,name))),next=readZipUnchecked(new FileInputStream(intendedFile()));
+        boolean alreadySaved=false;try{checkIdentities(pairUris(tree),docs);alreadySaved=same(loadPair(docs),next);}catch(Exception ignored){}
+        if(!alreadySaved)rollback(tree,docs,old,next,touched);
+        finishJournal();return tree;
     }
     static void writeZip(Config c,OutputStream out)throws Exception{
         try(ZipOutputStream z=new ZipOutputStream(new FilterOutputStream(out){@Override public void close()throws IOException{flush();}})){

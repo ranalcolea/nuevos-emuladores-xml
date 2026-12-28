@@ -1,0 +1,174 @@
+package com.retroxml.manager;
+import android.app.*;
+import android.content.*;
+import android.content.pm.ProviderInfo;
+import android.database.*;
+import android.net.Uri;
+import android.os.*;
+import android.provider.DocumentsContract;
+import org.junit.*;
+import org.junit.runner.RunWith;
+import org.robolectric.*;
+import org.robolectric.shadows.*;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.*;
+import static org.junit.Assert.*;
+
+/** Simulated document provider with real temporary file descriptors and injected failures. */
+@RunWith(RobolectricTestRunner.class)
+@org.robolectric.annotation.Config(sdk=35)
+public class SafStorageTest {
+    static final String AUTH="retroxml.fixture.documents",ROOT="primary:ES-DE",CHILD="primary:ES-DE/custom_systems";
+    static final Config OLD=new Config("<ruleList/>","<systemList/>");
+    static final Config NEXT=new Config("<ruleList><!-- changed rules --></ruleList>","<systemList><!-- changed systems --></systemList>");
+    static final String EXTERNAL="<systemList><!-- external edit --></systemList>";
+    static class Doc{
+        final String id,parent,name,mime;final File file;
+        Doc(String i,String p,String n,String m,File f){id=i;parent=p;name=n;mime=m;file=f;}
+    }
+    static class Provider extends ContentProvider {
+        final Map<String,Doc> docs=new LinkedHashMap<>();
+        File files;int nextId=0,writes=0;boolean raceCreate=false,partialRulesFailure=false,unexpectedRulesFailure=false,externalAfterFirstWrite=false,mutateExternalOnRead=false,partialSystemsWithRulesChange=false;
+        @Override public boolean onCreate(){return true;}
+        void init(Context c)throws Exception{
+            files=new File(c.getCacheDir(),"saf-"+UUID.randomUUID());assertTrue(files.mkdirs());
+            addDir(ROOT,null,"ES-DE");addDir(CHILD,ROOT,"custom_systems");
+        }
+        void addDir(String id,String parent,String name){docs.put(id,new Doc(id,parent,name,DocumentsContract.Document.MIME_TYPE_DIR,null));}
+        Doc addFile(String parent,String name,String text)throws IOException{
+            String id=parent+"/f"+(++nextId);File file=new File(files,"f"+nextId);
+            Files.write(file.toPath(),text.getBytes(StandardCharsets.UTF_8));Doc d=new Doc(id,parent,name,"text/xml",file);docs.put(id,d);return d;
+        }
+        Doc file(String parent,String name){for(Doc d:docs.values())if(Objects.equals(parent,d.parent)&&name.equals(d.name))return d;return null;}
+        String value(String parent,String name)throws Exception{return new String(Files.readAllBytes(file(parent,name).file.toPath()),StandardCharsets.UTF_8);}
+        void replace(String parent,String name,String s)throws IOException{Files.write(file(parent,name).file.toPath(),s.getBytes(StandardCharsets.UTF_8));}
+        void seed()throws IOException{addFile(CHILD,Config.RULES,OLD.rules);addFile(CHILD,Config.SYSTEMS,OLD.systems);}
+        String id(Uri uri){return DocumentsContract.getDocumentId(uri);}
+        @Override public Cursor query(Uri uri,String[] projection,String selection,String[] args,String sort){
+            String[] cols=projection==null?new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID,DocumentsContract.Document.COLUMN_DISPLAY_NAME,DocumentsContract.Document.COLUMN_MIME_TYPE}:projection;
+            MatrixCursor cur=new MatrixCursor(cols);String id=id(uri);boolean children=uri.getPathSegments().contains("children");
+            for(Doc d:docs.values())if(children?Objects.equals(d.parent,id):d.id.equals(id)){
+                Object[] values=new Object[cols.length];for(int i=0;i<cols.length;i++){
+                    if(DocumentsContract.Document.COLUMN_DOCUMENT_ID.equals(cols[i]))values[i]=d.id;
+                    else if(DocumentsContract.Document.COLUMN_DISPLAY_NAME.equals(cols[i]))values[i]=d.name;
+                    else if(DocumentsContract.Document.COLUMN_MIME_TYPE.equals(cols[i]))values[i]=d.mime;
+                }
+                cur.addRow(values);
+            }
+            return cur;
+        }
+        @Override public Bundle call(String method,String arg,Bundle extras){
+            try{
+                Uri uri=extras.getParcelable("uri");String doc=id(uri);Bundle out=new Bundle();
+                if(method.equals("android:createDocument")){
+                    String name=extras.getString(DocumentsContract.Document.COLUMN_DISPLAY_NAME);
+                    if(raceCreate&&name.equals(Config.RULES)){raceCreate=false;addFile(doc,name,"<ruleList><!-- competing file --></ruleList>");name="es_find_rules (1).xml";}
+                    Doc result=addFile(doc,name,"");out.putParcelable("uri",DocumentsContract.buildDocumentUriUsingTree(uri,result.id));return out;
+                }
+                if(method.equals("android:deleteDocument")){Doc d=docs.remove(doc);if(d!=null&&d.file!=null)d.file.delete();return out;}
+                return out;
+            }catch(Exception e){throw new IllegalStateException(e);}
+        }
+        @Override public ParcelFileDescriptor openFile(Uri uri,String mode)throws FileNotFoundException{
+            Doc d=docs.get(id(uri));if(d==null||d.file==null)throw new FileNotFoundException();
+            try{
+                if(mode.contains("w")){
+                    writes++;
+                    if(d.name.equals(Config.RULES)&&partialRulesFailure){
+                        partialRulesFailure=false;Files.write(d.file.toPath(),"<ruleList".getBytes(StandardCharsets.UTF_8));replace(CHILD,Config.SYSTEMS,EXTERNAL);throw new FileNotFoundException("partial simulated write");
+                    }
+                    if(d.name.equals(Config.RULES)&&unexpectedRulesFailure){
+                        unexpectedRulesFailure=false;Files.write(d.file.toPath(),"<ruleList><!-- unexpected external --></ruleList>".getBytes(StandardCharsets.UTF_8));throw new FileNotFoundException("external simulated write");
+                    }
+                    if(d.name.equals(Config.RULES)&&externalAfterFirstWrite){externalAfterFirstWrite=false;mutateExternalOnRead=true;}
+                    if(d.name.equals(Config.SYSTEMS)&&partialSystemsWithRulesChange){partialSystemsWithRulesChange=false;replace(CHILD,Config.RULES,"<ruleList><!-- external rules --></ruleList>");Files.write(d.file.toPath(),"<systemList".getBytes(StandardCharsets.UTF_8));throw new FileNotFoundException("partial systems write");}
+                }else if(d.name.equals(Config.RULES)&&mutateExternalOnRead){
+                    mutateExternalOnRead=false;replace(CHILD,Config.SYSTEMS,EXTERNAL);
+                }
+                return ParcelFileDescriptor.open(d.file,ParcelFileDescriptor.parseMode(mode));
+            }catch(IOException e){FileNotFoundException f=new FileNotFoundException(e.getMessage());f.initCause(e);throw f;}
+        }
+        @Override public String getType(Uri uri){Doc d=docs.get(id(uri));return d==null?null:d.mime;}
+        @Override public Uri insert(Uri u,ContentValues v){throw new UnsupportedOperationException();}
+        @Override public int update(Uri u,ContentValues v,String sel,String[] a){throw new UnsupportedOperationException();}
+        @Override public int delete(Uri u,String s,String[] a){throw new UnsupportedOperationException();}
+    }
+    Context ctx;Provider provider;Storage storage;Uri root,child;
+    @Before public void setup()throws Exception{
+        ctx=RuntimeEnvironment.getApplication();provider=new Provider();ProviderInfo p=new ProviderInfo();p.authority=AUTH;p.exported=true;p.grantUriPermissions=true;provider.attachInfo(ctx,p);
+        ShadowContentResolver.registerProviderInternal(AUTH,provider);provider.init(ctx);storage=new Storage(ctx);
+        root=DocumentsContract.buildTreeDocumentUri(AUTH,ROOT);child=DocumentsContract.buildDocumentUriUsingTree(root,CHILD);
+    }
+    @Test public void parentCannotBeInitializedButChildCan()throws Exception{
+        Storage.FolderInfo info=storage.inspectFolder(root);assertEquals(CHILD,Storage.folderId(info.customSystems));assertFalse(info.mayInitialize());
+        try{storage.initialize(root,OLD);fail();}catch(IOException expected){}
+        assertEquals(0,storage.present(root));assertEquals(0,storage.present(child));
+        assertTrue(storage.same(OLD,storage.initialize(child,OLD)));assertEquals(2,storage.present(child));assertEquals(0,storage.present(root));
+    }
+    @Test public void creationWithCompetingFileNeverOverwritesIt()throws Exception{
+        provider.raceCreate=true;try{storage.initialize(child,OLD);fail();}catch(IOException expected){}
+        assertEquals("<ruleList><!-- competing file --></ruleList>",provider.value(CHILD,Config.RULES));assertNull(provider.file(CHILD,Config.SYSTEMS));assertNull(provider.file(CHILD,"es_find_rules (1).xml"));
+    }
+    @Test public void verifiedCommitAndExactBackup()throws Exception{
+        provider.seed();File backup=storage.commit(child,OLD,NEXT);assertTrue(storage.same(OLD,Storage.readZipUnchecked(new FileInputStream(backup))));assertTrue(storage.same(NEXT,storage.load(child)));assertFalse(storage.pending());
+    }
+    @Test public void conflictBeforeCommitDoesNotWriteAnything()throws Exception{
+        provider.seed();provider.replace(CHILD,Config.SYSTEMS,EXTERNAL);
+        try{storage.commit(child,OLD,NEXT);fail();}catch(IOException expected){}
+        assertEquals(0,provider.writes);assertEquals(EXTERNAL,provider.value(CHILD,Config.SYSTEMS));assertFalse(storage.pending());
+    }
+    @Test public void partialWriteRestoresOnlyAttemptedFile()throws Exception{
+        provider.seed();provider.partialRulesFailure=true;try{storage.commit(child,OLD,NEXT);fail();}catch(IOException expected){}
+        assertEquals(OLD.rules,provider.value(CHILD,Config.RULES));assertEquals(EXTERNAL,provider.value(CHILD,Config.SYSTEMS));assertFalse(storage.pending());
+    }
+    @Test public void externalEditBetweenWritesIsPreserved()throws Exception{
+        provider.seed();provider.externalAfterFirstWrite=true;try{storage.commit(child,OLD,NEXT);fail();}catch(IOException expected){}
+        assertEquals(OLD.rules,provider.value(CHILD,Config.RULES));assertEquals(EXTERNAL,provider.value(CHILD,Config.SYSTEMS));assertFalse(storage.pending());
+    }
+    @Test public void unexpectedTouchedContentNotOverwrittenByRecovery()throws Exception{
+        provider.seed();provider.unexpectedRulesFailure=true;try{storage.commit(child,OLD,NEXT);fail();}catch(IOException expected){}
+        String value=provider.value(CHILD,Config.RULES);assertTrue(value.contains("unexpected external"));assertTrue(storage.pending());
+        try{storage.recover();fail();}catch(IOException expected){}
+        assertEquals(value,provider.value(CHILD,Config.RULES));assertTrue(storage.pending());assertTrue(storage.list().length>0);
+        provider.replace(CHILD,Config.RULES,"<ruleList");assertEquals(child,storage.recover());assertTrue(storage.same(OLD,storage.load(child)));assertFalse(storage.pending());
+    }
+    @Test public void rollbackRestoresSafeSecondFileEvenIfFirstHasExternalConflict()throws Exception{
+        provider.seed();provider.partialSystemsWithRulesChange=true;
+        try{storage.commit(child,OLD,NEXT);fail();}catch(IOException expected){}
+        assertEquals("<ruleList><!-- external rules --></ruleList>",provider.value(CHILD,Config.RULES));assertEquals(OLD.systems,provider.value(CHILD,Config.SYSTEMS));assertTrue(storage.pending());
+    }
+    @Test public void alreadyCompletedWriteOnlyClearsJournal()throws Exception{
+        provider.seed();File old=storage.snapshot(OLD);try(FileOutputStream s=new FileOutputStream(new File(storage.state,"pending-next.zip"))){Storage.writeZip(NEXT,s);}
+        org.json.JSONObject j=new org.json.JSONObject();j.put("version",2);j.put("tree",child.toString());j.put("backup",old.getName());j.put("rules",DocumentsContract.buildDocumentUriUsingTree(child,provider.file(CHILD,Config.RULES).id).toString());j.put("systems",DocumentsContract.buildDocumentUriUsingTree(child,provider.file(CHILD,Config.SYSTEMS).id).toString());j.put("touched",3);
+        storage.textFile(new File(storage.state,"pending.txt"),j.toString());provider.replace(CHILD,Config.RULES,NEXT.rules);provider.replace(CHILD,Config.SYSTEMS,NEXT.systems);
+        assertEquals(child,storage.recover());assertTrue(storage.same(NEXT,storage.load(child)));assertFalse(storage.pending());assertEquals(0,provider.writes);
+    }
+    @Test public void legacyRecoveryPreservesCurrentCopy()throws Exception{
+        provider.seed();File old=storage.snapshot(OLD);storage.textFile(new File(storage.state,"pending.txt"),child+"\n"+old.getName());
+        provider.replace(CHILD,Config.RULES,NEXT.rules);assertEquals(child,storage.recover());assertTrue(storage.same(OLD,storage.load(child)));assertEquals(2,storage.list().length);
+    }
+    private void idle(){org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();}
+    private AlertDialog waitDialog(String title)throws Exception{
+        long end=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(8);
+        while(System.nanoTime()<end){idle();AlertDialog d=ShadowAlertDialog.getLatestAlertDialog();if(d!=null&&title.equals(String.valueOf(org.robolectric.Shadows.shadowOf(d).getTitle())))return d;Thread.sleep(30);}
+        throw new AssertionError("No apareció diálogo "+title);
+    }
+    @Test public void parentSelectionOffersChildBeforeWriting()throws Exception{
+        MainActivity a=Robolectric.buildActivity(MainActivity.class).setup().get();
+        java.lang.reflect.Method method=MainActivity.class.getDeclaredMethod("loadFolder",Uri.class);method.setAccessible(true);method.invoke(a,root);
+        AlertDialog first=waitDialog("Abre custom_systems");assertEquals(0,storage.present(root));assertEquals(0,storage.present(child));
+        first.getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();AlertDialog second=waitDialog("Crear configuración");
+        assertTrue(String.valueOf(org.robolectric.Shadows.shadowOf(second).getMessage()).contains("ES-DE/custom_systems"));
+        assertEquals(0,storage.present(root));assertEquals(0,storage.present(child));
+        second.getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();
+        long end=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(8);
+        while(System.nanoTime()<end){idle();if(a.getPreferences(0).getString("folder","").equals(child.toString()))break;Thread.sleep(30);}
+        assertEquals(child.toString(),a.getPreferences(0).getString("folder",""));assertEquals(0,storage.present(root));assertEquals(2,storage.present(child));assertFalse(a.getPreferences(0).getString("baseHash","").isEmpty());
+        try(FileOutputStream file=new FileOutputStream(new File(a.getFilesDir(),"base.zip"))){Storage.writeZip(NEXT,file);}
+        a.finish();idle();MainActivity reopened=Robolectric.buildActivity(MainActivity.class).setup().get();
+        java.lang.reflect.Field base=MainActivity.class.getDeclaredField("base");base.setAccessible(true);assertNull("Base local no coincide con la carpeta vinculada",base.get(reopened));
+        int writes=provider.writes;java.lang.reflect.Method save=MainActivity.class.getDeclaredMethod("saveToFolder");save.setAccessible(true);save.invoke(reopened);idle();assertEquals(writes,provider.writes);
+    }
+}

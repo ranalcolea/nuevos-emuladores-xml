@@ -20,7 +20,7 @@ public class MainActivity extends Activity {
     private static final int BG=0xff0b0d1c,CARD=0xff151a30,TEAL=0xff4cf9cc,PINK=0xffea60c6,GOLD=0xfff4d268,TEXT=0xfff1f3fc,MUTED=0xffa4afce;
     private static final int FOLDER=10,IMPORT=11,EXPORT=12,ROM=13;
     private LinearLayout root,body,bar; private ScrollView scroll;
-    private Config work,base;private Uri directory,testRom;private Storage storage;private Detector detector;
+    private Config work,base;private Uri directory,testRom;private String folderLabel="";private Storage storage;private Detector detector;
     private File exportFile;private Detector.App currentApp;private Detector.Candidate currentCandidate;
     private String currentPage="Inicio",testState="Pendiente · no probado",testRomDisplay="";private boolean launchPending=false;private String testedKey="",pendingKey="";
     private EditText ruleField,labelField,cmdField,rawPath;private TextView testLabel;
@@ -32,15 +32,31 @@ public class MainActivity extends Activity {
     @Override public void onCreate(Bundle state){super.onCreate(state);storage=new Storage(this);detector=new Detector(this);
         try{
             String folder=getPreferences(0).getString("folder","");
-            if(!folder.isEmpty()){directory=Uri.parse(folder);try{base=Storage.readZipUnchecked(new FileInputStream(new File(getFilesDir(),"base.zip")));}catch(Exception e){base=null;}}
+            if(!folder.isEmpty()){
+                directory=Uri.parse(folder);folderLabel=getPreferences(0).getString("folderLabel",Storage.folderDescription(directory));
+                try{
+                    base=Storage.readZipUnchecked(new FileInputStream(new File(getFilesDir(),"base.zip")));
+                    String expected=getPreferences(0).getString("baseHash","");
+                    if(!expected.isEmpty()&&!expected.equals(baseHash(base)))base=null;
+                }catch(Exception e){base=null;}
+            }
             try{work=Storage.readZipUnchecked(new FileInputStream(new File(getFilesDir(),"draft.zip")));activeSource="Borrador recuperado";}catch(Exception e){
-                if(directory!=null){try{work=storage.load(directory);base=work;saveLocal("base.zip",base);activeSource="Carpeta ES-DE";}catch(Exception ignored){}}
+                if(directory!=null){try{work=storage.load(directory);base=work;saveLocal("base.zip",base);rememberFolder(directory,folderLabel,base);activeSource="Carpeta ES-DE";}catch(Exception ignored){base=null;}}
                 if(work==null)work=new Config(Config.read(getAssets().open("catalog/es_find_rules.xml")),Config.read(getAssets().open("catalog/es_systems.xml")));
             }
+            if(directory!=null&&base!=null&&getPreferences(0).getString("baseHash","").isEmpty())rememberFolder(directory,folderLabel,base);
         }catch(Exception e){error(e);}
         render("Inicio");
     }
     private Config readLocal(String name)throws Exception{return Storage.readZip(new FileInputStream(new File(getFilesDir(),name)));}
+    private static String baseHash(Config c)throws Exception{
+        java.security.MessageDigest d=java.security.MessageDigest.getInstance("SHA-256");
+        for(String xml:new String[]{c.rules,c.systems}){byte[] bytes=xml.getBytes(java.nio.charset.StandardCharsets.UTF_8);d.update(java.nio.ByteBuffer.allocate(4).putInt(bytes.length).array());d.update(bytes);}
+        return android.util.Base64.encodeToString(d.digest(),android.util.Base64.NO_WRAP);
+    }
+    private void rememberFolder(Uri uri,String description,Config value)throws Exception{
+        if(!getPreferences(0).edit().putString("folder",uri.toString()).putString("folderLabel",description).putString("baseHash",baseHash(value)).commit())throw new IOException("No se pudo guardar el vínculo local con la carpeta.");
+    }
     private void saveLocal(String name,Config c)throws Exception{
         File dst=new File(getFilesDir(),name),tmp=new File(getFilesDir(),name+".tmp");
         try(FileOutputStream out=new FileOutputStream(tmp)){Storage.writeZip(c,out);out.getFD().sync();}if(!tmp.renameTo(dst))throw new IOException("No se pudo guardar borrador local");
@@ -93,7 +109,7 @@ public class MainActivity extends Activity {
         root.setOnApplyWindowInsetsListener((v,in)->{v.setPadding(0,in.getSystemWindowInsetTop(),0,in.getSystemWindowInsetBottom());return in;});
         LinearLayout banner=new LinearLayout(this);banner.setGravity(Gravity.CENTER_VERTICAL);banner.setPadding(dp(16),dp(12),dp(16),dp(12));banner.setBackground(box(0xff171831,0,0));root.addView(banner,new LinearLayout.LayoutParams(-1,-2));
         ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.esde_logo);logo.setContentDescription("Logo ES-DE");banner.addView(logo,new LinearLayout.LayoutParams(dp(54),dp(54)));
-        LinearLayout title=new LinearLayout(this);title.setOrientation(1);title.setPadding(dp(12),0,0,0);title.addView(text("RETRO XML",24,PINK,true));title.addView(text("ES-DE · 1.5",12,TEAL,true));banner.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        LinearLayout title=new LinearLayout(this);title.setOrientation(1);title.setPadding(dp(12),0,0,0);title.addView(text("RETRO XML",24,PINK,true));title.addView(text("ES-DE · 1.6",12,TEAL,true));banner.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         bar=new LinearLayout(this);bar.setPadding(dp(7),dp(7),dp(7),dp(7));
         for(String p:new String[]{"Inicio","Detectar","Editar","Copias"}){TextView b=text(p.equals("Detectar")?"Emuladores":p,12,p.equals(page)?TEAL:MUTED,true);b.setGravity(Gravity.CENTER);b.setMinHeight(dp(45));b.setBackground(box(p.equals(page)?0xff24354b:CARD,p.equals(page)?TEAL:0xff35405e,7));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(45),1);lp.setMargins(dp(2),0,dp(2),0);bar.addView(b,lp);b.setOnClickListener(v->navigate(p));}
         root.addView(bar,new LinearLayout.LayoutParams(-1,-2));scroll=new ScrollView(this);scroll.setFillViewport(true);body=new LinearLayout(this);body.setOrientation(1);body.setPadding(dp(15),dp(10),dp(15),dp(24));scroll.addView(body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));setContentView(root);root.requestApplyInsets();
@@ -107,13 +123,13 @@ public class MainActivity extends Activity {
     private void homePage(){
         heading("Tu configuración ES-DE","Elige la carpeta, añade emuladores y guarda los cambios.");
         LinearLayout c=card(body);
-        c.addView(text(directory==null?"1. Conecta ES-DE":"Carpeta ES-DE conectada",17,TEAL,true));
-        c.addView(text(directory==null?"Selecciona ES-DE/custom_systems.":"Tus archivos originales se conservan hasta guardar.",13,MUTED,false));
+        c.addView(text(directory==null?"1. Conecta ES-DE":"Carpeta conectada",17,TEAL,true));
+        c.addView(text(directory==null?"Selecciona ES-DE/custom_systems.":"Destino: "+folderLabel+"\nTus archivos originales se conservan hasta guardar.",13,MUTED,false));
         button(c,directory==null?"Elegir carpeta ES-DE":"Cambiar carpeta ES-DE",TEAL,this::chooseFolder);
         if(work!=null){
             Config.Report r=work.validate();
             c.addView(text(r.ok()?r.summary():"Hay errores en los XML. Revisa Editar → Herramientas.",13,r.ok()?MUTED:GOLD,false));
-            if(directory!=null)c.addView(text(base!=null&&storage.same(base,work)?"Sin cambios pendientes":"Cambios pendientes de guardar",14,GOLD,false));
+            if(directory!=null)c.addView(text(base==null?"Recarga la carpeta antes de guardar":storage.same(base,work)?"Sin cambios pendientes":"Cambios pendientes de guardar",14,GOLD,false));
         }
         button(body,"2. Emuladores instalados",TEAL,()->navigate("Detectar"));
         button(body,"3. Guardar cambios",TEAL,()->{if(directory==null)chooseFolder();else saveToFolder();});
@@ -125,27 +141,59 @@ public class MainActivity extends Activity {
             if(w==0)downloadDialog();else if(w==1)pick(IMPORT,"application/zip");else if(directory==null)chooseFolder();else confirm("Recargar","Descartar el borrador y leer los archivos actuales.",()->loadFolder(directory));
         }).setNegativeButton("Cancelar",null).show();
     }
-    private void chooseFolder(){if(storage.pending()){msg("Recupera primero la operación interrumpida.");return;}Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);startActivityForResult(i,FOLDER);}
-    private void loadFolder(Uri uri){async("Leyendo carpeta",()->storage.present(uri),n->{
-        if(n==1){info("Carpeta incompleta","Hay solo uno de los dos XML. No se sobrescribirá. Selecciona la carpeta correcta o copia el otro XML desde tu respaldo.");return;}
-        if(n==0){Config next=work;confirm("Inicializar carpeta","No existen los XML. Se crearán los dos archivos del borrador, sin tocar otros ficheros.",()->async("Creando configuración",()->storage.initialize(uri,next),c->bindFolder(uri,c)));return;}
+    private void chooseFolder(){
+        if(storage.pending()){msg("Recupera primero la operación interrumpida.");return;}
+        Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        if(directory!=null)try{i.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI,android.provider.DocumentsContract.buildDocumentUriUsingTree(directory,Storage.folderId(directory)));}catch(Exception ignored){}
+        startActivityForResult(i,FOLDER);
+    }
+    private void loadFolder(Uri uri){
+        async("Leyendo carpeta",()->storage.inspectFolder(uri),info->{
+            if(info.customSystems!=null){
+                AlertDialog.Builder selection=new AlertDialog.Builder(this).setTitle("Abre custom_systems")
+                    .setMessage("Has elegido "+info.description+". ES-DE lee las configuraciones en su subcarpeta custom_systems. ¿Quieres abrirla?")
+                    .setPositiveButton("Abrir custom_systems",(d,w)->loadFolder(info.customSystems)).setNegativeButton("Cancelar",null);
+                if(info.count==2)selection.setNeutralButton("Abrir estos XML",(d,w)->openFolder(info));
+                selection.show();return;
+            }
+            openFolder(info);
+        });
+    }
+    private void openFolder(Storage.FolderInfo info){
+        Uri uri=info.target;
+        if(info.count==1){info("Carpeta incompleta","Destino: "+info.description+"\nHay solo uno de los dos XML. No se sobrescribirá. Selecciona la carpeta correcta o copia el otro XML desde tu respaldo.");return;}
+        if(info.count==0){
+            if(!info.mayInitialize()){new AlertDialog.Builder(this).setTitle("Elige la subcarpeta correcta")
+                .setMessage("Destino: "+info.description+"\nNo inicialices la carpeta principal de ES-DE. Crea o selecciona su carpeta custom_systems.")
+                .setPositiveButton("Elegir carpeta",(d,w)->chooseFolder()).setNegativeButton("Cancelar",null).show();return;}
+            Config next=work;String message="Se crearán los dos XML del borrador en:\n"+info.description+"\nSin tocar otros archivos.";
+            if(!info.isCustom())message+="\n\nEsta no es una carpeta llamada custom_systems. Úsala solo si quieres preparar una configuración en otra ubicación.";
+            new AlertDialog.Builder(this).setTitle("Crear configuración").setMessage(message).setPositiveButton("Crear aquí",(d,w)->async("Creando configuración",()->storage.initialize(uri,next),c->bindFolder(uri,info.description,c)))
+                .setNeutralButton("Elegir otra carpeta",(d,w)->chooseFolder()).setNegativeButton("Cancelar",null).show();return;
+        }
         async("Leyendo XML",()->storage.load(uri),c->{
             if(work!=null&&!storage.same(work,c)){
-                new AlertDialog.Builder(this).setTitle("Vincular carpeta").setMessage("Los XML de la carpeta difieren del borrador. Puedes abrirlos o conservarlos y añadir las configuraciones que falten. Se conserva copia del borrador anterior.").setPositiveButton("Abrir archivos",(d,w)->{try{storage.snapshot(work);bindFolder(uri,c);}catch(Exception e){error(e);}}).setNeutralButton("Fusionar borrador",(d,w)->{try{Config.Merge m=c.merge(work);confirm("Fusionar",m.summary()+"\nNo se guardará hasta confirmar Guardar.",()->{try{storage.snapshot(work);bindFolder(uri,c);draft(m.config,"Carpeta y borrador fusionados");render("Inicio");}catch(Exception e){error(e);}});}catch(Exception e){error(e);}}).setNegativeButton("Cancelar",null).show();
-            }else bindFolder(uri,c);
+                new AlertDialog.Builder(this).setTitle("Vincular carpeta").setMessage("Destino: "+info.description+"\n\nLos XML de la carpeta difieren del borrador. Puedes abrirlos o conservarlos y añadir las configuraciones que falten. Se conserva copia del borrador anterior.").setPositiveButton("Abrir archivos",(d,w)->{try{storage.snapshot(work);bindFolder(uri,info.description,c);}catch(Exception e){error(e);}}).setNeutralButton("Fusionar borrador",(d,w)->{try{Config.Merge m=c.merge(work);confirm("Fusionar",m.summary()+"\nNo se guardará hasta confirmar Guardar.",()->{try{storage.snapshot(work);bindFolder(uri,info.description,c);draft(m.config,"Carpeta y borrador fusionados");render("Inicio");}catch(Exception e){error(e);}});}catch(Exception e){error(e);}}).setNegativeButton("Cancelar",null).show();
+            }else bindFolder(uri,info.description,c);
         });
-    });}
-    private void bindFolder(Uri uri,Config c)throws Exception{
-        directory=uri;base=c;work=c;activeSource="Carpeta ES-DE";getPreferences(0).edit().putString("folder",uri.toString()).apply();
-        saveLocal("base.zip",c);saveLocal("draft.zip",c);
+    }
+    private void bindFolder(Uri uri,String description,Config c)throws Exception{
+        // Record the base identity only after both local files were saved.
+        saveLocal("base.zip",c);saveLocal("draft.zip",c);rememberFolder(uri,description,c);
+        directory=uri;folderLabel=description;base=c;work=c;activeSource="Carpeta ES-DE";
         if(c.validate().ok()&&c.emptySystems()>0)draft(c,"Bloques vacíos limpiados en el borrador");
         else if(!c.validate().ok())info("Revisar XML",c.validate().detail());
         render("Inicio");
     }
-    private void saveToFolder(){if(directory==null){msg("Selecciona la carpeta ES-DE. También puedes exportar el ZIP.");return;}if(base==null){msg("Recarga los archivos antes de guardar.");return;}
+    private void saveToFolder(){
+        if(storage.pending()){recover();return;}if(directory==null){msg("Selecciona la carpeta ES-DE. También puedes exportar el ZIP.");return;}if(base==null){msg("Recarga los archivos antes de guardar.");return;}
         if(!work.validate().ok()){info("Revisa el XML",work.validate().detail());return;}if(storage.same(base,work)){msg("No hay cambios pendientes.");return;}
-        Config from=base,to=work;Uri dir=directory;
-        confirm("Guardar los dos XML","Se verificará que no hayan cambiado y se guardará una copia de seguridad antes de escribir.\n\n"+to.validate().summary(),()->async("Guardando",()->storage.commit(dir,from,to),f->{base=to;saveLocal("base.zip",to);saveLocal("draft.zip",to);activeSource="Guardado en ES-DE";render("Inicio");info("Configuración guardada","Copia: "+f.getName()+"\nReinicia ES-DE y comprueba el juego desde allí.");}));
+        Config from=base,to=work;Uri dir=directory;String description=folderLabel;
+        confirm("Guardar los dos XML","Destino: "+description+"\nSe verificará que no hayan cambiado y se guardará una copia de seguridad antes de escribir.\n\n"+to.validate().summary(),()->async("Guardando",()->storage.commit(dir,from,to),f->{
+            try{saveLocal("base.zip",to);saveLocal("draft.zip",to);rememberFolder(dir,description,to);base=to;}
+            catch(Exception e){base=null;render("Inicio");throw new IOException("Los XML externos se guardaron y verificaron, pero no se actualizó el vínculo local. Recarga la carpeta antes de otro cambio.",e);}
+            activeSource="Guardado en ES-DE";render("Inicio");info("Configuración guardada","Destino: "+description+"\nCopia: "+f.getName()+"\nReinicia ES-DE y comprueba el juego desde allí.");
+        }));
     }
     private void detectPage(){
         heading("Emuladores instalados","Toca un emulador para ver su actividad y añadirlo a ES-DE.");
@@ -437,7 +485,9 @@ public class MainActivity extends Activity {
         if(files.length==0)body.addView(text("Aún no tienes copias.",14,MUTED,false));
         for(File f:files){button(body,new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm:ss",Locale.getDefault()).format(new Date(f.lastModified())),MUTED,()->new AlertDialog.Builder(this).setTitle("Copia de seguridad").setItems(new String[]{"Restaurar copia","Guardar ZIP"},(d,w)->{if(w==0)confirm("Restaurar copia","Se cargará como borrador. Los XML de ES-DE no cambian hasta guardar.",()->async("Leyendo copia",()->Storage.readZip(new FileInputStream(f)),copy->{storage.snapshot(work);draft(copy,"Copia restaurada");render("Inicio");}));else exportBackup(f);}).setNegativeButton("Cancelar",null).show());}
     }
-    private void recover(){confirm("Recuperar operación anterior","Restaurará ambos archivos desde la copia anterior a la escritura interrumpida.",()->async("Recuperando",()->{storage.recover();return true;},unused->{if(directory!=null)loadFolder(directory);else render("Inicio");}));}
+    private void recover(){
+        try{Uri pending=storage.pendingTarget();String warning=storage.pendingIsLegacy()?"\nRegistro de una versión anterior: se hará una copia de los XML actuales antes de restaurar los dos archivos.":"\nSe comprobará si la escritura terminó o se recuperarán los archivos que se modificaron. No se forzarán cambios externos inesperados.";confirm("Recuperar operación anterior","Destino: "+Storage.folderDescription(pending)+warning,()->async("Recuperando",storage::recover,this::loadFolder));}catch(Exception e){error(e);}
+    }
     private void pick(int code,String type){Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType(type).addCategory(Intent.CATEGORY_OPENABLE);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);startActivityForResult(i,code);}
     private void exportConfig(Config c){async("Preparando ZIP",()->storage.snapshot(c),this::exportBackup);}
     private void exportBackup(File f){exportFile=f;Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/zip").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"RetroXML-"+f.getName());startActivityForResult(i,EXPORT);}
