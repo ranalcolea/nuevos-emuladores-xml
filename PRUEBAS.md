@@ -1,8 +1,8 @@
-# Validación de RetroXML 1.0
+# Validación 1.1
+- 31 pruebas JVM de configuración: catálogo oficial, creación/edición/duplicación/eliminación de sistemas, reglas manuales, alta por actividad, sustitución de placeholder, edición de comandos, fusión, limpieza segura de bloques vacíos, detección de errores XML y perfiles SAF, y validación de fuentes.
+- 8 pruebas JVM de ZIP, copias, edición y restauración.
+- 16 recorridos Android simulados con Robolectric SDK 35: menús de inicio, detector, edición, copias, asistente de actividad, nuevo sistema, nueva regla, gestor de sistemas, fuentes y cancelación/confirmación.
+- Dos descargas HTTPS reales verificadas con el código SourceSpec: repositorio público GitHub con commit fijado, y XML oficial de ES-DE. No se usó token privado.
+- APK firmada localmente, package, firma y contenido comprobados; no contiene catálogo ni referencias personales.
 
-- 16 pruebas JVM del catálogo XML: carga real, recuentos, conversión SAF, inserción, duplicados, fusión aditiva, validación y rechazo de DTD/XML roto.
-- 8 pruebas JVM de copia ZIP, integridad, restauración de bytes, importaciones inválidas, edición de reglas y comandos.
-- 12 recorridos Android simulados con Robolectric SDK 35: inicio, detector, edición, copias, asistente candidato sintético, volver, cancelar, confirmación de descarte, aceptación de borrador, rechazo de XML inválido y cancelación de descarga y de perfil SAF.
-- APK compilada localmente, package y SDK comprobados con aapt, firma v2/v3 y alineación verificada.
-
-No es prueba en dispositivo físico. El descubrimiento de emuladores reales, el lanzamiento de ROMs y los permisos del proveedor de documentos de cada dispositivo se deben comprobar en el móvil.
+Falta probar Android físico: detección de emuladores instalados, carga de ROM y permisos/escritura reales del proveedor de documentos.

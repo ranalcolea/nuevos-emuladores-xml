@@ -31,6 +31,18 @@ public final class Storage {
         if(a==null||b==null)throw new IOException("Selecciona la carpeta custom_systems que contiene los dos XML.");
         return new Config(Config.read(resolver.openInputStream(a)),Config.read(resolver.openInputStream(b)));
     }
+    public int present(Uri dir)throws Exception{return (child(dir,Config.RULES)==null?0:1)+(child(dir,Config.SYSTEMS)==null?0:1);}
+    public Config initialize(Uri tree,Config c)throws Exception{
+        if(pending())throw new IOException("Recupera antes la operación pendiente");
+        if(present(tree)!=0)throw new IOException("La carpeta ya contiene algún XML. No se sobrescribirá.");
+        if(!c.validate().ok())throw new IOException(c.validate().detail());
+        Uri parent=DocumentsContract.buildDocumentUriUsingTree(tree,DocumentsContract.getTreeDocumentId(tree));List<Uri> created=new ArrayList<>();
+        try{
+            Uri a=DocumentsContract.createDocument(resolver,parent,"text/xml",Config.RULES);if(a==null)throw new IOException("No se pudo crear "+Config.RULES);created.add(a);
+            Uri b=DocumentsContract.createDocument(resolver,parent,"text/xml",Config.SYSTEMS);if(b==null)throw new IOException("No se pudo crear "+Config.SYSTEMS);created.add(b);
+            write(tree,Config.RULES,c.rules);write(tree,Config.SYSTEMS,c.systems);Config actual=load(tree);if(!same(c,actual))throw new IOException("La comprobación no coincide");return actual;
+        }catch(Exception e){for(Uri u:created)try{DocumentsContract.deleteDocument(resolver,u);}catch(Exception ignored){}throw new IOException("No se completó la creación. Revisa la carpeta; no se modificaron XML preexistentes. "+e.getMessage(),e);}
+    }
     public boolean same(Config a,Config b){return a.rules.equals(b.rules)&&a.systems.equals(b.systems);}
     private File newBackup(Config c)throws Exception{
         File f=new File(backups,System.currentTimeMillis()+"-"+UUID.randomUUID().toString().substring(0,6)+".zip");

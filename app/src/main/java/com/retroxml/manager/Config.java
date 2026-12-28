@@ -135,7 +135,7 @@ public final class Config {
             }
         }
         Element cmd=sd.createElement("command");cmd.setAttribute("label",label);cmd.setTextContent(command);
-        List<Element> cs=children(sys,"command");if(cs.isEmpty())sys.appendChild(cmd);else sys.insertBefore(cmd,cs.get(cs.size()-1).getNextSibling());
+        List<Element> cs=children(sys,"command");if(cs.size()==1 && cs.get(0).getTextContent().trim().startsWith("PLACEHOLDER "))sys.replaceChild(cmd,cs.get(0));else if(cs.isEmpty())sys.appendChild(cmd);else sys.insertBefore(cmd,cs.get(cs.size()-1).getNextSibling());
         Config result=new Config(serialize(rd),serialize(sd));if(!result.validate().ok())throw new IOException(result.validate().detail());return result;
     }
     public Config profile(boolean saf)throws Exception{
@@ -168,6 +168,86 @@ public final class Config {
         for(Element e:children(first,"entry"))first.removeChild(e);
         for(String v:seen){Element e=d.createElement("entry");e.setTextContent(v);first.appendChild(e);}
         Config out=new Config(serialize(d),systems);if(!out.validate().ok())throw new IOException(out.validate().detail());return out;
+    }
+    static boolean emptySystem(Element e){
+        if(e.hasAttributes())return false;
+        for(Node n=e.getFirstChild();n!=null;n=n.getNextSibling())if(n.getNodeType()!=Node.TEXT_NODE||!n.getTextContent().trim().isEmpty())return false;
+        return true;
+    }
+    public int emptySystems()throws Exception{
+        int count=0;for(Element e:children(parse(systems).getDocumentElement(),"system"))if(emptySystem(e))count++;return count;
+    }
+    public Config cleanEmptySystems()throws Exception{
+        Document d=parse(systems);Element root=d.getDocumentElement();int n=0;
+        for(Element e:children(root,"system"))if(emptySystem(e)){root.removeChild(e);n++;}
+        if(n==0)return this;
+        Config c=new Config(rules,serialize(d));Report a=validate(),b=c.validate();if(a.systems!=b.systems||a.commands!=b.commands||a.emulators!=b.emulators)throw new IOException("Limpieza no segura");return c;
+    }
+    public String[] systemTemplate(String name)throws Exception{
+        Element s=find(parse(systems).getDocumentElement(),"system",name,false);if(s==null)throw new IOException("Sistema no encontrado");
+        List<Element> cmd=children(s,"command");return new String[]{value(s,"fullname"),value(s,"extension"),value(s,"platform"),value(s,"theme"),cmd.isEmpty()?"":cmd.get(0).getAttribute("label"),cmd.isEmpty()?"PLACEHOLDER %ROM%":cmd.get(0).getTextContent()};
+    }
+    public Config createSystem(String name,String full,String path,String extensions,String platform,String theme,String label,String command)throws Exception{
+        if(!name.matches("[A-Za-z0-9][A-Za-z0-9_-]{0,79}"))throw new IOException("Identificador: letras, números, guiones y guion bajo.");
+        if(full.trim().isEmpty()||full.length()>160)throw new IOException("Nombre completo obligatorio.");
+        if(path.isEmpty())path="%ROMPATH%/"+name;
+        if(!path.startsWith("%ROMPATH%/")||path.contains("..")||path.contains("\n"))throw new IOException("Usa una ruta bajo %ROMPATH%/ sin retroceder directorios.");
+        Set<String> ext=new LinkedHashSet<>();for(String x:extensions.trim().split("\\s+")){if(!x.matches("\\.[A-Za-z0-9_+-]{1,14}"))throw new IOException("Extensión inválida: "+x);ext.add(x);}
+        if(ext.isEmpty())throw new IOException("Indica al menos una extensión.");
+        if(platform.trim().isEmpty())platform=name;if(theme.trim().isEmpty())theme=name;
+        if(command.trim().isEmpty()||command.length()>4000)throw new IOException("Introduce un comando o PLACEHOLDER %ROM% para configurar después.");
+        Matcher refs=REF.matcher(command);Map<String,List<String>> known=emulatorEntries();while(refs.find())if(!known.containsKey(refs.group(1)))throw new IOException("Regla aún no definida: "+refs.group(1));
+        Document d=parse(systems);Element root=d.getDocumentElement();if(find(root,"system",name,false)!=null)throw new IOException("Ese sistema ya existe.");
+        Element e=d.createElement("system");root.appendChild(e);
+        append(d,e,"name",name);append(d,e,"fullname",full);append(d,e,"path",path);append(d,e,"extension",String.join(" ",ext));
+        Element c=append(d,e,"command",command);if(!label.trim().isEmpty())c.setAttribute("label",label.trim());append(d,e,"platform",platform);append(d,e,"theme",theme);
+        Config out=new Config(rules,serialize(d));if(!out.validate().ok())throw new IOException(out.validate().detail());return out;
+    }
+    private static Element append(Document d,Element parent,String tag,String value){Element e=d.createElement(tag);e.setTextContent(value);parent.appendChild(e);return e;}
+    static void set(Document d,Element parent,String tag,String value){for(Element e:children(parent,tag)){e.setTextContent(value);return;}append(d,parent,tag,value);}
+    public String[] systemMetadata(String name)throws Exception{
+        Element s=find(parse(systems).getDocumentElement(),"system",name,false);if(s==null)throw new IOException("Sistema desconocido");
+        return new String[]{value(s,"name"),value(s,"fullname"),value(s,"path"),value(s,"extension"),value(s,"platform"),value(s,"theme")};
+    }
+    public Config editSystem(String old,String name,String full,String path,String ex,String platform,String theme)throws Exception{
+        // Validate metadata by creating a synthetic system in a disposable copy, then apply to the existing node.
+        Config empty=new Config(rules,"<systemList/>");Config checked=empty.createSystem(name,full,path,ex,platform,theme,"","PLACEHOLDER %ROM%");
+        String[] m=checked.systemMetadata(name);Document d=parse(systems);Element root=d.getDocumentElement(),e=find(root,"system",old,false);
+        if(e==null)throw new IOException("Sistema no encontrado");
+        if(!name.equals(old)&&find(root,"system",name,false)!=null)throw new IOException("Identificador duplicado.");
+        String[] tags={"name","fullname","path","extension","platform","theme"};for(int i=0;i<tags.length;i++)set(d,e,tags[i],m[i]);
+        Config c=new Config(rules,serialize(d));if(!c.validate().ok())throw new IOException(c.validate().detail());return c;
+    }
+    public Config duplicateSystem(String old,String name,String full)throws Exception{
+        if(!name.matches("[A-Za-z0-9][A-Za-z0-9_-]{0,79}")||full.trim().isEmpty())throw new IOException("Nombre de sistema no válido");
+        Document d=parse(systems);Element root=d.getDocumentElement(),src=find(root,"system",old,false);
+        if(src==null||find(root,"system",name,false)!=null)throw new IOException("Sistema de origen no encontrado o nombre duplicado.");
+        Element copy=(Element)src.cloneNode(true);set(d,copy,"name",name);set(d,copy,"fullname",full);set(d,copy,"path","%ROMPATH%/"+name);root.appendChild(copy);
+        Config c=new Config(rules,serialize(d));if(!c.validate().ok())throw new IOException(c.validate().detail());return c;
+    }
+    public Config removeSystem(String name)throws Exception{
+        Document d=parse(systems);Element root=d.getDocumentElement(),e=find(root,"system",name,false);if(e==null)throw new IOException("Sistema no encontrado");
+        root.removeChild(e);Config c=new Config(rules,serialize(d));if(!c.validate().ok())throw new IOException(c.validate().detail());return c;
+    }
+    public Config addManualCommand(String system,String label,String command)throws Exception{
+        if(label.trim().isEmpty()||command.trim().isEmpty()||command.length()>4000)throw new IOException("Escribe etiqueta y comando.");
+        Matcher refs=REF.matcher(command);Map<String,List<String>> known=emulatorEntries();while(refs.find())if(!known.containsKey(refs.group(1)))throw new IOException("Regla aún no definida: "+refs.group(1));
+        Document d=parse(systems);Element sys=find(d.getDocumentElement(),"system",system,false);if(sys==null)throw new IOException("Sistema no encontrado");
+        List<Element> cs=children(sys,"command");for(Element e:cs)if(e.getAttribute("label").equals(label))throw new IOException("Etiqueta duplicada.");
+        Element e=d.createElement("command");e.setAttribute("label",label);e.setTextContent(command);
+        if(cs.size()==1&&cs.get(0).getTextContent().trim().startsWith("PLACEHOLDER "))sys.replaceChild(e,cs.get(0));else if(cs.isEmpty())sys.appendChild(e);else sys.insertBefore(e,cs.get(cs.size()-1).getNextSibling());
+        Config c=new Config(rules,serialize(d));if(!c.validate().ok())throw new IOException(c.validate().detail());return c;
+    }
+    public Config createRule(String id,List<String> entries)throws Exception{
+        if(!id.matches("[A-Za-z0-9_!+.-]{1,80}"))throw new IOException("Nombre de regla inválido");
+        Document d=parse(rules);Element root=d.getDocumentElement();if(find(root,"emulator",id,true)!=null)throw new IOException("La regla ya existe");
+        Element e=d.createElement("emulator");e.setAttribute("name",id);root.appendChild(e);
+        return new Config(serialize(d),systems).replaceEntries(id,entries);
+    }
+    public Config removeRule(String id)throws Exception{
+        if(!commandRows(id).isEmpty())throw new IOException("No se puede eliminar: hay comandos que usan la regla.");
+        Document d=parse(rules);Element root=d.getDocumentElement(),e=find(root,"emulator",id,true);if(e==null)throw new IOException("Regla no encontrada");
+        root.removeChild(e);return new Config(serialize(d),systems);
     }
     public static final class Merge {
         public Config config; public int rules,entries,systems,commands,conflicts;

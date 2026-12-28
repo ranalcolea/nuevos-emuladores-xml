@@ -25,7 +25,7 @@ public class StorageTest {
     List<String> rows=a.commandsFor("psp");
     Config rename=a.replaceCommand("psp",0,"Nuevo nombre",rows.get(0).substring(rows.get(0).indexOf('\n')+1),false);
     check(rename.commandsFor("psp").get(0).startsWith("Nuevo nombre\n")&&rename.validate().commands==a.validate().commands,"Edición de etiqueta sin perder comandos");
-    if(rows.size()>1){Config removed=a.replaceCommand("psp",0,"","",true);check(removed.validate().commands==962&&removed.rules.equals(a.rules),"Elimina solo comando elegido");}
+    if(rows.size()>1){Config removed=a.replaceCommand("psp",0,"","",true);check(removed.validate().commands==747&&removed.rules.equals(a.rules),"Elimina solo comando elegido");}
     Files.delete(zip);System.out.println(n+" pruebas aprobadas");
   }
 }

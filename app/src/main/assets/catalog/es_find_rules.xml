@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
-<!-- This is the ES-DE game systems configuration file for Android edited for Retrofrikis -->
+<!-- This is the ES-DE Frontend find rules configuration file for Android -->
 <ruleList>
-     <emulator name="RETROARCH">
+    <emulator name="RETROARCH">
         <rule type="androidpackage">
             <!-- 64-bit and 32-bit releases from the retroarch.com website -->
             <entry>com.retroarch.aarch64/com.retroarch.browser.retroactivity.RetroActivityFuture</entry>
@@ -10,87 +10,66 @@
             <entry>com.retroarch/com.retroarch.browser.retroactivity.RetroActivityFuture</entry>
         </rule>
     </emulator>
-    <emulator name="AX360E">
-            <!--  Microsoft Xbox 360 emulator aX360e  -->
-            <rule type="androidpackage">
-            <entry>aenu.ax360e/aenu.ax360e.EmulatorActivity</entry>
-            <entry>aenu.ax360e.free/aenu.ax360e.EmulatorActivity</entry>
-        </rule>
-    </emulator>
-    <emulator name="XBPLAY">
-            <!--  Xbox Game Streaming XBPlay  -->
-            <rule type="androidpackage">
-            <entry>com.studio08.xbgamestream/com.studio08.xbgamestream.PWAMainMenuActivity</entry>
-        </rule>
-    </emulator>
     <emulator name="2600-EMU">
         <!-- Atari 2600 emulator 2600.emu -->
         <rule type="androidpackage">
             <entry>com.explusalpha.A2600Emu/com.imagine.BaseActivity</entry>
         </rule>
     </emulator>
-    <emulator name="NETHERSX2">
-        <!-- Sony PlayStation 2 emulator NetherSX2 -->
+    <emulator name="APS3E">
+        <!-- Sony PlayStation 3 emulator aPS3e -->
         <rule type="androidpackage">
-            <entry>xyz.aethersx2.android/.EmulationActivity</entry>
+            <entry>aenu.aps3e.premium/aenu.aps3e.EmulatorActivity</entry>
+            <entry>aenu.aps3e/aenu.aps3e.EmulatorActivity</entry>
         </rule>
-    </emulator>
-    <emulator name="NETHERSX2-TURNIP">
-        <!-- Sony PlayStation 2 emulator NetherSx2 (Turnip) -->
-        <rule type="androidpackage">
-            <entry>xyz.aethersx2.tturnip/xyz.aethersx2.android.EmulationActivity</entry>
-        </rule>
-    </emulator>
-    <emulator name="NETHERSX2-CLASSIC-TURNIP">
-        <!-- Sony PlayStation 2 emulator NetherSx2 Classic (Turnip)  -->
-        <rule type="androidpackage">
-            <entry>xyz.aethersx2.cturnip/xyz.aethersx2.android.EmulationActivity</entry>
-        </rule>
-    </emulator>
-     <emulator name="APS3E">
-         <!--  Sony PlayStation 3 emulator aPS3e  -->
-         <rule type="androidpackage">
-             <entry>aenu.aps3e.premium/aenu.aps3e.EmulatorActivity</entry>
-             <entry>aenu.aps3e/aenu.aps3e.EmulatorActivity</entry>
-         </rule>
     </emulator>
     <emulator name="ARMSX1">
-        <!-- Sony PlayStation 1 emulator Armsx1 -->
+        <!-- Sony PlayStation 1 emulator ARMSX1 -->
         <rule type="androidpackage">
             <entry>com.nanodata.armsx/com.armsx2.Main</entry>
         </rule>
     </emulator>
     <emulator name="ARMSX2">
-        <!-- Sony PlayStation 2 emulator Armsx2 -->
+        <!-- Sony PlayStation 2 emulator ARMSX2 -->
         <rule type="androidpackage">
+            <entry>come.nanodata.armsx2/com.armsx2.MainActivity</entry>
             <entry>com.armsx2/.MainActivity</entry>
+            <entry>com.armsx2.nightly/com.armsx2.MainActivity</entry>
             <entry>come.nanodata.armsx2/kr.co.iefriends.pcsx2.MainActivity</entry>
             <entry>come.nanodata.armsx2.debug/kr.co.iefriends.pcsx2.MainActivity</entry>
-            <entry>come.nanodata.armsx2/com.armsx2.MainActivity</entry>
         </rule>
     </emulator>
     <emulator name="ARMSX3">
-        <!-- Sony PlayStation 3 emulator Armsx3 -->
+        <!-- Sony PlayStation 3 emulator ARMSX3-->
         <rule type="androidpackage">
             <entry>com.armsx3/com.armsx2.Main</entry>
         </rule>
     </emulator>
-    <emulator name="BORKED3DS">
-        <!-- Nintendo 3DS emulator Borked3DS -->
+    <emulator name="AX360E">
+        <!-- Microsoft Xbox 360 emulator aX360e -->
         <rule type="androidpackage">
-            <entry>io.github.borked3ds.android/.activities.EmulationActivity</entry>
+            <entry>aenu.ax360e/aenu.ax360e.EmulatorActivity</entry>
+            <entry>aenu.ax360e.free/aenu.ax360e.EmulatorActivity</entry>
         </rule>
     </emulator>
-    <emulator name="PPSS22-EMULATOR">
-        <!-- Sony PlayStation 2 emulator Ppss22 -->
+    <emulator name="AZAHAR">
+        <!-- Nintendo 3DS emulator Azahar -->
         <rule type="androidpackage">
-            <entry>com.ppss22.emulator/com.arsh.psplugin.MainActivity</entry>
+            <entry>org.azahar_emu.azahar/org.citra.citra_emu.activities.EmulationActivity</entry>
+            <entry>io.github.lime3ds.android/org.citra.citra_emu.activities.EmulationActivity</entry>
         </rule>
     </emulator>
-    <emulator name="PSX2">
-        <!-- Sony PlayStation 2 emulator Psx2 -->
+    <emulator name="AZAHARPLUS">
+        <!-- Nintendo 3DS emulator AzaharPlus -->
         <rule type="androidpackage">
-            <entry>com.izzy2lost.psx2/com.izzy2lost.psx2.MainActivity</entry>
+            <entry>io.github.azaharplus.android/org.citra.citra_emu.activities.EmulationActivity</entry>
+        </rule>
+    </emulator>
+    <emulator name="BACHATAS4">
+        <!-- Sony PlayStation 4 emulator BachataS4 -->
+        <rule type="androidpackage">
+            <entry>com.bachatas4.android/.DirectLaunchActivity</entry>
+            <entry>com.bachatas4.android.github/com.bachatas4.android.DirectLaunchActivity</entry>
         </rule>
     </emulator>
     <emulator name="C64-EMU">
@@ -103,26 +82,7 @@
         <!-- Nintendo Wii U emulator Cemu -->
         <rule type="androidpackage">
             <entry>info.cemu.cemu/info.cemu.cemu.emulation.EmulationActivity</entry>
-            <entry>info.cemu.Cemu/info.cemu.Cemu.emulation.EmulationActivity</entry>        
-        </rule>
-    </emulator>
-    <emulator name="AZAHAR">
-        <!-- Nintendo 3DS emulator Azahar -->
-        <rule type="androidpackage">
-            <entry>io.github.lime3ds.android/org.citra.citra_emu.activities.EmulationActivity</entry>
-            <entry>org.azahar_emu.azahar/org.citra.citra_emu.activities.EmulationActivity</entry>
-        </rule>
-    </emulator>   
-    <emulator name="+AZAHARPLUS+">
-        <!-- +AzaharPlus+, fork of Nintendo 3DS emulator Azahar -->
-        <rule type="androidpackage">
-            <entry>io.github.azaharplus.android/org.citra.citra_emu.activities.EmulationActivity</entry>
-        </rule>
-    </emulator>
-    <emulator name="BACHATAS4">
-        <!-- Sony PlayStation 4 emulator BachataS4 -->
-        <rule type="androidpackage">
-            <entry>com.bachatas4.android/.DirectLaunchActivity</entry>
+            <entry>info.cemu.Cemu/info.cemu.Cemu.emulation.EmulationActivity</entry>
         </rule>
     </emulator>
     <emulator name="CITRA">
@@ -143,30 +103,6 @@
         <rule type="androidpackage">
             <entry>org.citra.emu/.ui.EmulationActivity</entry>
             <entry>com.antutu.ABenchMark/org.citra.emu.ui.EmulationActivity</entry>
-	</rule>
-    </emulator>
-    <emulator name="CITRA-ENHANCED">
-        <!-- Nintendo 3DS emulator Citra Enhanced -->
-        <rule type="androidpackage">
-            <entry>org.gamerytb.citra.canary/org.citra.citra_emu.ui.main.MainActivity</entry>
-        </rule>
-    </emulator>
-    <emulator name="CYTRUS">
-        <!-- Nintendo 3DS emulator Cytrus -->
-        <rule type="androidpackage">
-            <entry>org.cytrus.cytrus_emu/.activities.EmulationActivity</entry>
-        </rule>
-    </emulator>
-    <emulator name="LIME3DS">
-        <!-- Nintendo 3DS emulator Lime3DS -->
-        <rule type="androidpackage">
-            <entry>io.github.lime3ds.android/.activities.EmulationActivity</entry>
-        </rule>
-    </emulator>
-    <emulator name="MANDARINE">
-        <!-- Nintendo 3DS emulator Mandarine3ds -->
-        <rule type="androidpackage">
-            <entry>io.github.mandarine3ds.mandarine/.activities.EmulationActivity</entry>
         </rule>
     </emulator>
     <emulator name="COLEM">
@@ -194,36 +130,12 @@
             <entry>org.dolphinemu.mmjr/org.dolphinemu.dolphinemu.ui.main.MainActivity</entry>
         </rule>
     </emulator>
-    <emulator name="DOLPHIN-ANTUTU">
-        <!-- Dolphin Antutu, fork of Nintendo GameCube and Wii emulator Dolphin -->
-        <rule type="androidpackage">
-            <entry>com.antutu.ABenchMark.lite/org.dolphinemu.dolphinemu.ui.main.TvMainActivity</entry>
-        </rule>
-     </emulator>
-     <emulator name="DOLPHIN-ENHANCED">
-        <!-- Dolphin Enhanced, fork of Nintendo GameCube and Wii emulator Dolphin -->
-        <rule type="androidpackage">
-            <entry>org.mm.j/org.dolphinemu.dolphinemu.ui.main.MainActivity</entry>
-        </rule>
-     </emulator>
-     <emulator name="DOLPHIN-PRIMEHACK">
-       <!--  Nintendo GameCube and Wii emulator Dolphin  -->
-       <rule type="androidpackage">
-           <entry>org.shiiion.primehack/org.dolphinemu.dolphinemu.ui.main.MainActivity</entry>
-        </rule>
-     </emulator>
-     <emulator name="DOLPHINCS">
-        <!-- Nintendo GameCube and Wii emulator DolphinCS fork with external storage -->
-        <rule type="androidpackage">
-            <entry>com.joeyos.dolphinemu/org.dolphinemu.dolphinemu.ui.main.MainActivity</entry>
-        </rule>
-    </emulator>
-     <emulator name="DROIDARCADIA">
+    <emulator name="DROIDARCADIA">
         <!-- Emerson Arcadia 2001 emulator DroidArcadia -->
         <rule type="androidpackage">
             <entry>com.amigan.droidarcadia/.MainActivity</entry>
         </rule>
-    </emulator>							  
+    </emulator>
     <emulator name="DRASTIC">
         <!-- Nintendo DS emulator DraStic -->
         <rule type="androidpackage">
@@ -242,22 +154,26 @@
             <entry>com.github.stenzek.duckstation/.EmulationActivity</entry>
         </rule>
     </emulator>
-    <emulator name="EMUCOREX">
-        <!-- Sony PlayStation 2 emulator EmuCoreX -->
+    <emulator name="EDEN">
+        <!-- Nintendo Switch emulator Eden -->
         <rule type="androidpackage">
-            <entry>com.sbro.emucorex/.MainActivity</entry>
+            <entry>dev.eden.eden_emulator/org.yuzu.yuzu_emu.activities.EmulationActivity</entry>
+            <entry>dev.legacy.eden_emulator/org.yuzu.yuzu_emu.activities.EmulationActivity</entry>
+            <entry>com.miHoYo.Yuanshen/org.yuzu.yuzu_emu.activities.EmulationActivity</entry>
+        </rule>
+    </emulator>
+    <emulator name="EDEN-NIGHTLY">
+        <!-- Nintendo Switch emulator Eden -->
+        <rule type="androidpackage">
+            <entry>dev.eden.eden_emulator.nightly/org.yuzu.yuzu_emu.activities.EmulationActivity</entry>
+            <entry>dev.legacy.eden_emulator.nightly/org.yuzu.yuzu_emu.activities.EmulationActivity</entry>
+            <entry>com.miHoYo.Yuanshen.nightly/org.yuzu.yuzu_emu.activities.EmulationActivity</entry>
         </rule>
     </emulator>
     <emulator name="EKA2L1">
         <!-- Symbian and Nokia N-Gage emulator EKA2L1 -->
         <rule type="androidpackage">
-            <entry>com.github.eka2l1/.MainActivity</entry>
-        </rule>
-    </emulator>
-    <emulator name="EPSXE">
-        <!-- Sony PlayStation 1 emulator ePSXe -->
-        <rule type="androidpackage">
-            <entry>com.epsxe.ePSXe/.ePSXe</entry>
+            <entry>com.github.eka2l1/.emu.EmulatorActivity</entry>
         </rule>
     </emulator>
     <emulator name="EMUCOREC">
@@ -269,14 +185,26 @@
     <emulator name="EMUCOREV">
         <!-- Sony PlayStation Vita emulator EmuCoreV -->
         <rule type="androidpackage">
-            <entry>com.sbro.emucorev/com.sbro.emucorev.core.vita.Emulator</entry>
+            <entry>com.sbro.emucorev/.core.vita.Emulator</entry>
+        </rule>
+    </emulator>
+    <emulator name="EMUCOREX">
+        <!-- Sony PlayStation 2 emulator EmuCoreX -->
+        <rule type="androidpackage">
+            <entry>com.sbro.emucorex/.MainActivity</entry>
+        </rule>
+    </emulator>
+    <emulator name="EPSXE">
+        <!-- Sony PlayStation 1 emulator ePSXe -->
+        <rule type="androidpackage">
+            <entry>com.epsxe.ePSXe/.ePSXe</entry>
         </rule>
     </emulator>
     <emulator name="FLYCAST">
         <!-- Sega Dreamcast emulator Flycast -->
         <rule type="androidpackage">
             <entry>com.flycast.emulator/com.flycast.emulator.MainActivity</entry>
-            <entry>com.flycast.emulator/com.flycast.emulator.NativeGLActivity</entry>
+            <entry>com.flycast.emulator/com.reicast.emulator.MainActivity</entry>
         </rule>
     </emulator>
     <emulator name="FMSX">
@@ -299,23 +227,23 @@
         </rule>
     </emulator>
     <emulator name="GAMEHUB-LITE">
-         <!--  Steam client GameHub Lite  -->
-         <rule type="androidpackage">
-             <entry>emuready.gamehub.lite/com.xj.landscape.launcher.ui.gamedetail.GameDetailActivity</entry>
-             <entry>gamehub.lite/com.xj.landscape.launcher.ui.gamedetail.GameDetailActivity</entry>
-             <entry>com.antutu.ABenchMark/com.xj.landscape.launcher.ui.gamedetail.GameDetailActivity</entry>
-             <entry>com.tencent.ig/com.xj.landscape.launcher.ui.gamedetail.GameDetailActivity</entry>
-             <entry>com.ludashi.aibench/com.xj.landscape.launcher.ui.gamedetail.GameDetailActivity</entry>
-             <entry>com.antutu.benchmark.full/com.xj.landscape.launcher.ui.gamedetail.GameDetailActivity</entry>
+        <!-- Steam client GameHub Lite -->
+        <rule type="androidpackage">
+            <entry>emuready.gamehub.lite/com.xj.landscape.launcher.ui.gamedetail.GameDetailActivity</entry>
+            <entry>gamehub.lite/com.xj.landscape.launcher.ui.gamedetail.GameDetailActivity</entry>
+            <entry>com.antutu.ABenchMark/com.xj.landscape.launcher.ui.gamedetail.GameDetailActivity</entry>
+            <entry>com.tencent.ig/com.xj.landscape.launcher.ui.gamedetail.GameDetailActivity</entry>
+            <entry>com.ludashi.aibench/com.xj.landscape.launcher.ui.gamedetail.GameDetailActivity</entry>
+            <entry>com.antutu.benchmark.full/com.xj.landscape.launcher.ui.gamedetail.GameDetailActivity</entry>
         </rule>
-     </emulator>
-     <emulator name="GAMENATIVE">
-          <!--  Steam client GameNative  -->
-          <rule type="androidpackage">
-              <entry>app.gamenative/.MainActivity</entry>
-          </rule>
-     </emulator>
-     <emulator name="GBA-EMU">
+    </emulator>
+    <emulator name="GAMENATIVE">
+        <!-- Steam client GameNative -->
+        <rule type="androidpackage">
+            <entry>app.gamenative/.MainActivity</entry>
+        </rule>
+    </emulator>
+    <emulator name="GBA-EMU">
         <!-- Nintendo Game Boy Advance emulator GBA.emu -->
         <rule type="androidpackage">
             <entry>com.explusalpha.GbaEmu/com.imagine.BaseActivity</entry>
@@ -327,16 +255,22 @@
             <entry>com.explusalpha.GbcEmu/com.imagine.BaseActivity</entry>
         </rule>
     </emulator>
-    <emulator name="INES">
-        <!-- Nintendo NES and Famicom emulator iNES -->
+    <emulator name="HAKUX">
+        <!-- Microsoft Xbox emulator hakuX -->
         <rule type="androidpackage">
-            <entry>com.fms.ines.free/com.fms.emulib.TVActivity</entry>
+            <entry>com.rfandango.haku_x/.LauncherActivity</entry>
         </rule>
     </emulator>
     <emulator name="IDTECH4A++">
         <!-- idTech game engine collection idTech4A++ -->
         <rule type="androidpackage">
             <entry>com.karin.idTech4Amm/com.n0n3m4.q3e.Q3EMain</entry>
+        </rule>
+    </emulator>
+    <emulator name="INES">
+        <!-- Nintendo NES and Famicom emulator iNES -->
+        <rule type="androidpackage">
+            <entry>com.fms.ines.free/com.fms.emulib.TVActivity</entry>
         </rule>
     </emulator>
     <emulator name="INFINITY">
@@ -369,11 +303,17 @@
             <entry>org.kenjinx.android/.MainActivity</entry>
         </rule>
     </emulator>
+    <emulator name="LIME3DS">
+        <!-- Nintendo 3DS emulator Lime3DS -->
+        <rule type="androidpackage">
+            <entry>io.github.lime3ds.android/.activities.EmulationActivity</entry>
+        </rule>
+    </emulator>
     <emulator name="LINKBOY">
-         <!--  Nintendo Game Boy, Game Boy Color and Game Boy Advance emulator Linkboy  -->
-         <rule type="androidpackage">
-             <entry>com.pixelrespawn.linkboy/.EmulatorActivity</entry>
-         </rule>
+        <!-- Nintendo Game Boy, Game Boy Color and Game Boy Advance emulator Linkboy -->
+        <rule type="androidpackage">
+            <entry>com.pixelrespawn.linkboy/.EmulatorActivity</entry>
+        </rule>
     </emulator>
     <emulator name="LYNX-EMU">
         <!-- Atari Lynx emulator Lynx.emu -->
@@ -401,6 +341,18 @@
             <entry>com.seleuco.mame4droid/.MAME4droid</entry>
         </rule>
     </emulator>
+    <emulator name="MAME4DROID-2024">
+        <!-- Arcade emulator MAME4droid 2024 -->
+        <rule type="androidpackage">
+            <entry>com.seleuco.mame4d2024/com.seleuco.mame4droid.MAME4droid</entry>
+        </rule>
+    </emulator>
+    <emulator name="MANDARINE">
+        <!-- Nintendo 3DS emulator Mandarine -->
+        <rule type="androidpackage">
+            <entry>io.github.mandarine3ds.mandarine/.activities.EmulationActivity</entry>
+        </rule>
+    </emulator>
     <emulator name="MASTERGEAR">
         <!-- Sega Game Gear, Master System and SG-1000 emulator MasterGear -->
         <rule type="androidpackage">
@@ -424,13 +376,6 @@
         <!-- Nintendo DS and DSi emulator melonDS (Nightly build) -->
         <rule type="androidpackage">
             <entry>me.magnum.melonds.nightly/me.magnum.melonds.ui.emulator.EmulatorActivity</entry>
-        </rule>
-    </emulator>
-    <emulator name="MELONDUALDS">
-        <!-- Nintendo DS and DSi emulator melonDS (Nightly build) -->
-        <rule type="androidpackage">
-	    <entry>me.magnum.melondualds/me.magnum.melonds.ui.emulator.EmulatorActivity</entry>
-	    <entry>me.magnum.melonds.dev/me.magnum.melonds.ui.emulator.EmulatorActivity</entry>
         </rule>
     </emulator>
     <emulator name="MSX-EMU">
@@ -475,6 +420,24 @@
             <entry>com.androidemu.nes/.EmulatorActivity</entry>
         </rule>
     </emulator>
+    <emulator name="NETHERSX2">
+        <!-- Sony PlayStation 2 emulator NetherSX2 (AetherSX2) -->
+        <rule type="androidpackage">
+            <entry>xyz.aethersx2.android/.EmulationActivity</entry>
+        </rule>
+    </emulator>
+    <emulator name="NETHERSX2-TURNIP">
+        <!-- Sony PlayStation 2 emulator NetherSX2-Turnip -->
+        <rule type="androidpackage">
+            <entry>xyz.aethersx2.tturnip/xyz.aethersx2.android.EmulationActivity</entry>
+        </rule>
+    </emulator>
+    <emulator name="NETHERSX2-TURNIP-CLASSIC">
+        <!-- Sony PlayStation 2 emulator NetherSX2-Turnip Classic -->
+        <rule type="androidpackage">
+            <entry>xyz.aethersx2.cturnip/xyz.aethersx2.android.EmulationActivity</entry>
+        </rule>
+    </emulator>
     <emulator name="NGP-EMU">
         <!-- SNK Neo Geo Pocket emulator NGP.emu -->
         <rule type="androidpackage">
@@ -482,31 +445,13 @@
         </rule>
     </emulator>
     <emulator name="NOODS">
-         <!--  Nintendo DS and Game Boy Advance emulator NooDS  -->
-         <rule type="androidpackage">
-             <entry>com.hydra.noods/.FileBrowser</entry>
-       </rule>
-   </emulator>
-   <emulator name="OPENBOR">
-        <!-- OpenBOR Game Engine -->
+        <!-- Nintendo DS and Game Boy Advance emulator NooDS -->
         <rule type="androidpackage">
-            <entry>org.openbor.engine/.GameActivity</entry>
+            <entry>com.hydra.noods/.FileBrowser</entry>
         </rule>
     </emulator>
-    <emulator name="OPENBOR_FFLNS_MOD">
-        <!--  OpenBOR Game Engine  -->
-        <rule type="androidpackage">
-            <entry>org.openbor.engine_fflns/.GameActivity</entry>
-        </rule>
-    </emulator>
-    <emulator name="OPENBOR_MOD">
-        <!--  OpenBOR Game Engine  -->
-        <rule type="androidpackage">
-            <entry>org.openbor.engine_mod/.GameActivity</entry>
-        </rule>
-    </emulator>
-    <emulator name="OPENBOR_PLUS_MOD">
-        <!--  OpenBOR Game Engine  -->
+    <emulator name="OPENBOR">
+        <!-- OpenBOR game engine -->
         <rule type="androidpackage">
             <entry>org.openbor.engine/.GameActivity</entry>
         </rule>
@@ -523,16 +468,16 @@
             <entry>com.PceEmu/com.imagine.BaseActivity</entry>
         </rule>
     </emulator>
-    <emulator name="PCSX2">
-        <!-- Sony PlayStation 2 emulator PCSX2 -->
-        <rule type="androidpackage">
-            <entry>kr.co.iefriends.pcsx2/kr.co.iefriends.pcsx2.MainActivity</entry>
-        </rule>
-    </emulator>
-    <emulator name="PICO8-FRONTEND">
-        <!--  PICO-8 Fantasy Console game engine Infinity  -->
+    <emulator name="PICO-8">
+        <!-- PICO-8 Fantasy Console (game engine) -->
         <rule type="androidpackage">
             <entry>io.wip.pico8/com.godot.game.GodotAppLauncher</entry>
+        </rule>
+    </emulator>
+    <emulator name="PIXL8">
+        <!-- PICO-8 Fantasy Console game engine Pixl8 -->
+        <rule type="androidpackage">
+            <entry>be.codedreams.pixl8/.MainActivity</entry>
         </rule>
     </emulator>
     <emulator name="PIZZA-BOY-GBA">
@@ -607,10 +552,10 @@
         </rule>
     </emulator>
     <emulator name="SKYEMU">
-         <!--  Nintendo Game Boy, Game Boy Color, Game Boy Advance and DS emulator SkyEmu  -->
+        <!-- Nintendo Game Boy, Game Boy Color, Game Boy Advance and DS emulator SkyEmu -->
         <rule type="androidpackage">
             <entry>com.sky.SkyEmu/.EnhancedNativeActivity</entry>
-       </rule>
+        </rule>
     </emulator>
     <emulator name="SKYLINE">
         <!-- Nintendo Switch emulator Skyline -->
@@ -618,101 +563,10 @@
             <entry>skyline.emu/emu.skyline.EmulationActivity</entry>
         </rule>
     </emulator>
-    <emulator name="SKYLINE-+-ENHANCED">
-        <!-- Nintendo Switch emulator Skyline + Enhanced -->
-        <rule type="androidpackage">
-            <entry>com.antutu.ABenchMark/emu.skyline.EmulationActivity</entry>
-        </rule>
-    </emulator>
-    <emulator name="SUPER3">
-        <!-- Sega Model 3 emulator   -->
-        <rule type="androidpackage">
-            <entry>com.izzy2lost.super3/com.izzy2lost.super3.MainActivity</entry>
-        </rule>
-    </emulator>
-    <emulator name="YUZU">
-        <!-- Nintendo Switch emulator Yuzu -->
-        <rule type="androidpackage">
-            <entry>org.yuzu.yuzu_emu.ea/org.yuzu.yuzu_emu.activities.EmulationActivity</entry>
-            <entry>org.yuzu.yuzu_emu/org.yuzu.yuzu_emu.activities.EmulationActivity</entry>
-        </rule>
-    </emulator>
-    <emulator name="NYUSHU">
-        <!-- Nintendo Switch emulator Nyushu -->
-        <rule type="androidpackage">
-            <entry>emuready.nyushu.ABenchMark/org.yuzu.yuzu_emu.activities.EmulationActivity</entry>
-            <entry>com.futuremark.dmandroid.application/org.yuzu.yuzu_emu.activities.EmulationActivity</entry>
-        </rule>
-    </emulator>
-    <emulator name="EDEN">
-        <!-- Nintendo Switch emulator Eden -->
-        <rule type="androidpackage">
-            <entry>com.miHoYo.Yuanshen/org.yuzu.yuzu_emu.activities.EmulationActivity</entry>
-            <entry>dev.eden.eden_emulator/org.yuzu.yuzu_emu.activities.EmulationActivity</entry>
-        </rule>
-    </emulator>
-    <emulator name="EDEN-LEGACY">
-        <!-- Nintendo Switch emulator Eden Legacy -->
-        <rule type="androidpackage">
-            <entry>dev.legacy.eden_emulator/org.yuzu.yuzu_emu.activities.EmulationActivity</entry>
-            <entry>dev.legacy.eden_emulator.nightly/org.yuzu.yuzu_emu.activities.EmulationActivity</entry>
-        </rule>
-    </emulator>
-    <emulator name="EDEN-NIGHTLY">
-        <!-- Nintendo Switch emulator Eden Nightly -->
-        <rule type="androidpackage">
-            <entry>dev.eden.eden_nightly/org.yuzu.yuzu_emu.activities.EmulationActivity</entry>
-        </rule>
-    </emulator>
-    <emulator name="EDEN-NX2">
-        <!-- Nintendo Switch 2 emulator Eden -->
-        <rule type="androidpackage">
-            <entry>com.miHoYo.Yuanshen/org.yuzu.yuzu_emu.activities.EmulationActivity</entry>
-            <entry>dev.eden.eden_emulator/org.yuzu.yuzu_emu.activities.EmulationActivity</entry>
-        </rule>
-    </emulator>
-     <emulator name="SUYU">
-        <!-- Nintendo Switch emulator Suyu -->
-        <rule type="androidpackage">
-            <entry>org.suyu.suyu_emu.ea/org.suyu.suyu_emu.activities.EmulationActivity</entry>
-            <entry>org.suyu.suyu_emu/org.suyu.suyu_emu.activities.EmulationActivity</entry>
-            <entry>dev.suyu.suyu_emu/dev.suyu.suyu_emu.activities.EmulationActivity</entry>
-        </rule>
-    </emulator>
-    <emulator name="SUDACHI">
-        <!-- Nintendo Switch emulator Sudachi -->
-        <rule type="androidpackage">
-            <entry>org.sudachi.sudachi_emu/org.sudachi.sudachi_emu.activities.EmulationActivity</entry>
-            <entry>org.sudachi.sudachi_emu.ea/org.sudachi.sudachi_emu.activities.EmulationActivity</entry>
-        </rule>
-    </emulator>
-    <emulator name="SUYUDEV">
-        <!-- Nintendo Switch emulator Suyu Debug Release-->
-        <rule type="androidpackage">
-            <entry>dev.suyu.suyu_emu.relWithDebInfo.ea/dev.suyu.suyu_emu.activities.EmulationActivity</entry>
-            <entry>dev.suyu.suyu_emu.relWithDebInfo/dev.suyu.suyu_emu.activities.EmulationActivity</entry>
-     </rule>
-    </emulator>
-    <emulator name="CITRON">
-        <!--  Nintendo Switch emulator Citron  -->
-        <rule type="androidpackage">
-            <entry>com.miHoYo.Yuanshen/org.citron.citron_emu.activities.EmulationActivity</entry>
-            <entry>com.antutu.ABenchMark/org.citron.citron_emu.activities.EmulationActivity</entry>
-            <entry>org.citron.citron_emu.ea/org.citron.citron_emu.activities.EmulationActivity</entry>
-            <entry>org.citron.citron_emu/org.citron.citron_emu.activities.EmulationActivity</entry>
-      </rule>
-    </emulator>
-    <emulator name="BENJI-SC">
-        <!--  Nintendo Switch emulator Benji-SC  -->
-        <rule type="androidpackage">
-            <entry>org.benjisc.android/org.kenjinx.android.MainActivity</entry>
-      </rule>
-    </emulator>
-   <emulator name="SNES9X-EXPLUS">
+    <emulator name="SNES9X-EXPLUS">
         <!-- Super Nintendo emulator Snes9x EX+ -->
         <rule type="androidpackage">
             <entry>com.explusalpha.Snes9xPlus/com.imagine.BaseActivity</entry>
-            <entry>com.explusalpha.Snes9x/com.imagine.BaseActivity</entry>
         </rule>
     </emulator>
     <emulator name="SPECCY">
@@ -726,6 +580,12 @@
         <!-- PortMaster compatibility layer Starboard -->
         <rule type="androidpackage">
             <entry>org.force9.starboard/.ui.game.GameActivity</entry>
+        </rule>
+    </emulator>
+    <emulator name="SUPER3">
+        <!-- Sega Model 3 emulator SUPER3 -->
+        <rule type="androidpackage">
+            <entry>com.izzy2lost.super3/com.izzy2lost.super3.MainActivity</entry>
         </rule>
     </emulator>
     <emulator name="SWAN-EMU">
@@ -748,7 +608,7 @@
         </rule>
     </emulator>
     <emulator name="VISUAL-PINBALL">
-        <!--  Pinball simulator Visual Pinball  -->
+        <!-- Pinball simulator Visual Pinball -->
         <rule type="androidpackage">
             <entry>org.vpinball.vpinball_bgfx/org.vpinball.app.VPinballActivity</entry>
             <entry>org.vpinball.app/.VpxLauncherActivity</entry>
@@ -759,11 +619,6 @@
         <!-- Sony PlayStation Vita emulator Vita3K -->
         <rule type="androidpackage">
             <entry>org.vita3k.emulator/.Emulator</entry>
-        </rule>
-    </emulator>
-    <emulator name="VITA3K-ZX">
-        <!-- Sony PlayStation Vita emulator Vita3K ZX  -->
-        <rule type="androidpackage">
             <entry>org.vita3k.emulator.ikhoeyZX/org.vita3k.emulator.Emulator</entry>
         </rule>
     </emulator>
@@ -777,6 +632,9 @@
         <!-- Microsoft Windows emulator Winlator Cmod -->
         <rule type="androidpackage">
             <entry>com.winlator.cmod/.XServerDisplayActivity</entry>
+            <entry>com.winlator.vanilla/com.winlator.cmod.XServerDisplayActivity</entry>
+            <entry>com.ludashi.benchmark/com.winlator.cmod.XServerDisplayActivity</entry>
+            <entry>com.tencent.ig/com.winlator.cmod.XServerDisplayActivity</entry>
         </rule>
     </emulator>
     <emulator name="WINLATOR-GLIBC">
@@ -785,24 +643,10 @@
             <entry>com.winlator/.XServerDisplayActivity</entry>
         </rule>
     </emulator>
-    <emulator name="WINLATOR-BIONIC">
-        <!-- Microsoft Windows emulator Winlator Cmod Bionic -->
-        <rule type="androidpackage">
-            <entry>com.ludashi.benchmark/.XServerDisplayActivity</entry>
-        </rule>
-    </emulator>
     <emulator name="WINLATOR-PROOT">
         <!-- Microsoft Windows emulator Winlator Cmod PRoot -->
         <rule type="androidpackage">
             <entry>com.cmodded.winlator/com.winlator.XServerDisplayActivity</entry>
-        </rule>
-    </emulator>
-    <emulator name="WINLATOR-LUDASHI">
-        <!-- Microsoft Windows emulator Winlator Cmod -->
-        <rule type="androidpackage">
-            <entry>com.winlator.vanilla/com.winlator.cmod.XServerDisplayActivity</entry>
-            <entry>com.ludashi.benchmark/com.winlator.cmod.XServerDisplayActivity</entry>
-            <entry>com.miHoYo.GenshinImpact/com.winlator.cmod.XServerDisplayActivity</entry>
         </rule>
     </emulator>
     <emulator name="WINNATIVE">
@@ -826,18 +670,6 @@
             <entry>xendroid.compose/.EmulatorHostActivity</entry>
         </rule>
     </emulator>
-    <emulator name="HAKUX">
-        <!--  Microsoft Xbox emulator HAKUX  -->
-        <rule type="androidpackage">
-            <entry>com.rfandango.haku_x/com.rfandango.haku_x.LauncherActivity</entry>
-        </rule>
-    </emulator>
-    <emulator name="X360-MOBILE">
-        <!--  Microsoft Xbox360 emulator X360 Mobile  -->
-        <rule type="androidpackage">
-            <entry>emu.x360.mobile/emu.x360.mobile.X360MobileGameLaunchActivity</entry>
-        </rule>
-    </emulator>
     <emulator name="XENRA">
         <!-- Microsoft Xbox and Xbox 360 emulator Xenra -->
         <rule type="androidpackage">
@@ -852,4 +684,4 @@
             <entry>org.devmiyax.yabasanshioro2/org.uoyabause.android.Yabause</entry>
         </rule>
     </emulator>
-      </ruleList>
+</ruleList>

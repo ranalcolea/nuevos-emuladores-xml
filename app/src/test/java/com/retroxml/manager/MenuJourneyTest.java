@@ -21,7 +21,7 @@ public class MenuJourneyTest {
     void idle(){org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();}
     void has(String s){idle();assertNotNull(s,find(s));}
     EditText editor(View v){if(v instanceof EditText)return (EditText)v;if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++){EditText e=editor(g.getChildAt(i));if(e!=null)return e;}}return null;}
-    @Test public void initialCatalogAndHome(){has("PLAYER 1 · TU CATÁLOGO");has("Guardar cambios en ES-DE");has("Descargar perfiles de Francisco");has("Exportar borrador (ZIP)");}
+    @Test public void initialCatalogAndHome(){has("PLAYER 1 · TU CATÁLOGO");has("Guardar cambios en ES-DE");has("Fuentes y repositorios");has("Exportar borrador (ZIP)");}
     @Test public void editorBackReturnsHome(){click("Editar");has("EDITOR DE CONFIGURACIÓN");a.onBackPressed();has("PLAYER 1 · TU CATÁLOGO");}
     @Test public void backupBackReturnsHome(){click("Copias");has("SAVE POINTS");a.onBackPressed();has("PLAYER 1 · TU CATÁLOGO");}
     @Test public void rawRulesCancelReturnsEditor(){click("Editar");click("Editar es_find_rules.xml");has("es_find_rules.xml");click("Cancelar edición");has("EDITOR DE CONFIGURACIÓN");}
@@ -29,7 +29,7 @@ public class MenuJourneyTest {
     @Test public void changedRawEditorConfirmsDiscard(){click("Editar");click("Editar es_find_rules.xml");EditText e=editor(a.getWindow().getDecorView());assertNotNull(e);e.append(" ");a.onBackPressed();AlertDialog d=ShadowAlertDialog.getLatestAlertDialog();assertNotNull(d);d.getButton(DialogInterface.BUTTON_NEGATIVE).performClick();idle();has("es_find_rules.xml");a.onBackPressed();ShadowAlertDialog.getLatestAlertDialog().getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();has("EDITOR DE CONFIGURACIÓN");}
     @Test public void invalidDraftStaysInEditor(){click("Editar");click("Editar es_find_rules.xml");EditText e=editor(a.getWindow().getDecorView());e.setText("<bad>");click("Validar y aceptar borrador");assertNotNull(ShadowAlertDialog.getLatestAlertDialog());has("es_find_rules.xml");}
     @Test public void validDraftReturnsEditor(){click("Editar");click("Editar es_find_rules.xml");click("Validar y aceptar borrador");has("EDITOR DE CONFIGURACIÓN");}
-    @Test public void downloadDialogCancelReturnsHome(){click("Descargar perfiles de Francisco");AlertDialog d=ShadowAlertDialog.getLatestAlertDialog();assertNotNull(d);d.getButton(DialogInterface.BUTTON_NEGATIVE).performClick();idle();has("PLAYER 1 · TU CATÁLOGO");}
+    @Test public void downloadDialogCancelReturnsHome(){click("Fuentes y repositorios");AlertDialog d=ShadowAlertDialog.getLatestAlertDialog();assertNotNull(d);d.getButton(DialogInterface.BUTTON_NEGATIVE).performClick();idle();has("PLAYER 1 · TU CATÁLOGO");}
     @Test public void detectorTabHasControlsAndBack(){click("Detectar");has("RADAR DE EMULADORES");has("Escanear emuladores");a.onBackPressed();has("PLAYER 1 · TU CATÁLOGO");}
     @Test public void candidateWizardCanCancel()throws Exception{
         android.content.pm.ApplicationInfo ai=new android.content.pm.ApplicationInfo();ai.packageName="com.example.fake";
@@ -40,4 +40,8 @@ public class MenuJourneyTest {
         ShadowAlertDialog.getLatestAlertDialog().getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();has("RADAR DE EMULADORES");
     }
     @Test public void profileCancelDoesNotChangeCatalog(){click("Editar");click("Adaptar RetroArch a SAF");ShadowAlertDialog.getLatestAlertDialog().getButton(DialogInterface.BUTTON_NEGATIVE).performClick();idle();has("EDITOR DE CONFIGURACIÓN");}
+    @Test public void newSystemCancelReturnsEditor(){click("Editar");click("Nuevo sistema");has("NUEVO SISTEMA");has("Crear sistema manual");has("Crear y detectar emulador");click("Cancelar");has("EDITOR DE CONFIGURACIÓN");}
+    @Test public void sourceChooserSupportsGenericSources(){click("Fuentes y repositorios");AlertDialog d=ShadowAlertDialog.getLatestAlertDialog();assertNotNull(d);d.getListView().performItemClick(d.getListView().getAdapter().getView(1,null,d.getListView()),1,1);idle();has("CONECTAR GITHUB");has("Guardar fuente");a.onBackPressed();ShadowAlertDialog.getLatestAlertDialog().getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();has("PLAYER 1 · TU CATÁLOGO");}
+    @Test public void newRuleCancelReturnsEditor(){click("Editar");click("Nueva regla manual");has("NUEVA REGLA");has("Crear regla");click("Cancelar");has("EDITOR DE CONFIGURACIÓN");}
+    @Test public void managerOpensSystemChooser(){click("Editar");click("Gestionar sistemas");assertNotNull(ShadowAlertDialog.getLatestAlertDialog());ShadowAlertDialog.getLatestAlertDialog().getButton(DialogInterface.BUTTON_NEGATIVE).performClick();idle();has("EDITOR DE CONFIGURACIÓN");}
 }
