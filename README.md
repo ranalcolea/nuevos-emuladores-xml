@@ -1,14 +1,14 @@
-# RetroXML · ES-DE (edición genérica 1.1)
+# RetroXML · ES-DE (edición genérica 1.2)
 
 Gestor independiente para configuraciones Android de ES-DE. Interfaz retro, sin personalizaciones ni cuentas preconfiguradas.
-[APK compilada](apk/RetroXML-Generico-1.1.apk). Android 8 o posterior. Paquete `com.retroxml.manager.generic`, firma de pruebas propia de la edición genérica.
+[APK compilada](apk/RetroXML-Generico-1.2.apk). Android 8 o posterior. Paquete `com.retroxml.manager.generic`, firma de pruebas propia de la edición genérica.
 
 ## Cómo usarlo
 1. Elige la carpeta `ES-DE/custom_systems` desde el selector Android. Si no existen los XML, puedes inicializarlos con el borrador tras confirmar.
 2. **Fuentes y repositorios:** guarda tus propios repositorios GitHub (propietario/repositorio, rama o commit, carpeta), dos URL HTTPS públicas o carga un ZIP. Para GitHub privado puedes utilizar un token de lectura temporal, enviado exclusivamente a api.github.com y nunca guardado. Se fija un commit para leer ambos XML de GitHub.
-3. **Detectar:** examina paquetes y actividades exportadas, filtros VIEW, coincidencias del catálogo y posibles claves en DEX. Selecciona una ROM local de prueba y confirma si arrancó el juego. La prueba final debe hacerse desde ES-DE.
-4. **Editar:** crea sistemas desde plantilla o manualmente, duplica sistemas completos, edita nombre/ruta/extensiones/plataforma/tema, añade o elimina comandos, crea y edita reglas y componentes, valida o edita ambos XML completos. Un sistema creado sin emulador puede pasar directamente al detector. No mueve ni borra ROMs. La limpieza elimina solo los bloques system realmente vacíos; conserva comentarios.
-5. **Copias:** ZIP antes de guardar y comprobación posterior. Cambios de archivos externos se detectan. Existe recuperación de escrituras interrumpidas; exporta copias fuera de la app. SAF y modo normal son perfiles RetroArch alternativos; conserva una copia del perfil anterior.
+3. **Emuladores:** lista automáticamente las aplicaciones instaladas visibles para Android, agrupando candidatos por catálogo oficial/personal, nombre y actividades. Busca también las aplicaciones desconocidas; no se ocultan por falta de coincidencia con el catálogo. Consulta inventario de aplicaciones/paquetes, launcher y LauncherApps del perfil actual. Examina actividades exportadas, filtros VIEW y posibles claves en DEX. Selecciona una ROM local de prueba y confirma si arrancó el juego. La prueba final debe hacerse desde ES-DE.
+4. **Editar:** organiza sistemas, reglas, XML y herramientas. Los dos XML se dividen en páginas editables (anterior, siguiente e ir a página), que conservan las ediciones al navegar; Aceptar valida el archivo completo. El selector de destino permite buscar por nombre. Crea sistemas desde plantilla o manualmente, duplica sistemas completos, edita nombre/ruta/extensiones/plataforma/tema, añade o elimina comandos, crea y edita reglas y componentes, valida o edita ambos XML completos. Un sistema creado sin emulador puede pasar directamente al detector. No mueve ni borra ROMs. La limpieza elimina solo los bloques system realmente vacíos; conserva comentarios.
+5. **Copias:** ZIP antes de guardar y comprobación posterior. Cambios de archivos externos se detectan. Existe recuperación de escrituras interrumpidas; toca una copia para restaurarla o guardar su ZIP fuera de la app. SAF y modo normal son perfiles RetroArch alternativos; conserva una copia del perfil anterior.
 
 El catálogo de partida es un snapshot de los XML oficiales de ES-DE (106 reglas, 195 sistemas, 748 comandos). Se puede reemplazar como borrador o fusionar, preservando los conflictos. No necesita root ni ADB. Solo se consulta Internet al solicitar descargar archivos. No usa IA en nube ni transfiere inventario de apps o ROMs. Inspección local de DEX limitada a 24 MiB. No garantiza compatibilidad de actividad, claves ni cores sin prueba del usuario.
 
@@ -18,4 +18,4 @@ Proyecto Gradle Android estándar (AGP 9.1.1 / Gradle 9.3.1 / compileSdk 37) y s
 ## Créditos
 ES-DE Frontend: https://es-de.org/ y https://gitlab.com/es-de/emulationstation-de. Logo `resources/graphics/window_icon_256.png` y catálogo inicial `resources/systems/android/es_find_rules.xml` y `es_systems.xml` de ES-DE, licencia en NOTICE-ES-DE.txt. RetroXML no es una aplicación oficial de ES-DE.
 
-Validación: 39 pruebas JVM, 16 recorridos simulados Android y dos descargas reales aprobadas. [Detalles](PRUEBAS.md).
+Validación: 39 pruebas JVM y 23 pruebas Android simuladas (62 aprobadas). Dos descargas reales verificadas en la versión anterior; falta repetir el uso en un teléfono físico. [Detalles](PRUEBAS.md).

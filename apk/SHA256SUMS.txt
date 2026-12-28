@@ -1,1 +1,2 @@
-6ef674f0a3e0afa544ae920227cce84c3cd807162e8fb2c060e05cd0e8acd00e  apk/RetroXML-Generico-1.1.apk
+6ef674f0a3e0afa544ae920227cce84c3cd807162e8fb2c060e05cd0e8acd00e  RetroXML-Generico-1.1.apk
+d9919dc3b00fd9c91db8f4ee9b324fda7dc284e89285ffcb030d7d2b8b951bc8  RetroXML-Generico-1.2.apk

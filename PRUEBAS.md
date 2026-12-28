@@ -1,8 +1,6 @@
-# Validación 1.1
-- 31 pruebas JVM de configuración: catálogo oficial, creación/edición/duplicación/eliminación de sistemas, reglas manuales, alta por actividad, sustitución de placeholder, edición de comandos, fusión, limpieza segura de bloques vacíos, detección de errores XML y perfiles SAF, y validación de fuentes.
-- 8 pruebas JVM de ZIP, copias, edición y restauración.
-- 16 recorridos Android simulados con Robolectric SDK 35: menús de inicio, detector, edición, copias, asistente de actividad, nuevo sistema, nueva regla, gestor de sistemas, fuentes y cancelación/confirmación.
-- Dos descargas HTTPS reales verificadas con el código SourceSpec: repositorio público GitHub con commit fijado, y XML oficial de ES-DE. No se usó token privado.
-- APK firmada localmente, package, firma y contenido comprobados; no contiene catálogo ni referencias personales.
-
-Falta probar Android físico: detección de emuladores instalados, carga de ROM y permisos/escritura reales del proveedor de documentos.
+# Validación 1.2
+- 31 pruebas JVM de configuración, 8 pruebas de copias/ZIP, sin cambiar el código de persistencia ni los XML del catálogo.
+- 3 pruebas de regresión Android simuladas: inventario con las 11 etiquetas de la captura (paquetes de prueba, no APKs reales instaladas); variantes con etiquetas iguales y paquetes distintos, desconocidos, búsqueda sin catálogo válido, actividad exportada y división exacta de XML con Unicode y CRLF.
+- 20 recorridos de menús simulados: apertura, cancelación, edición paginada, cambios al avanzar/retroceder, validación completa, selector de sistema buscable, reglas, copias, fuentes y asistente.
+- 62 pruebas aprobadas en total. Compilación local, versión 1.2 / código 3, paquete y certificado iguales a la edición genérica 1.1, firmas v2/v3 y alineación comprobadas.
+- La lista del teléfono, el acceso a la carpeta ES-DE y un lanzamiento con ROM física requieren prueba real en Android. Ninguna simulación afirma que se detectaron los paquetes reales de la captura o que un juego arrancó.
