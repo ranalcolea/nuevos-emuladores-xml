@@ -44,7 +44,36 @@ public class ConfigTest{
     Config removed=renamed.removeSystem("testconsole2");check(removed.validate().systems==195&&removed.validate().commands==748,"Eliminar solo sistema seleccionado");
     SourceSpec gh=SourceSpec.github("Mi fuente","https://github.com/owner/repo","feature/branch","perfiles/saf");
     check(gh.isGitHub()&&gh.repo.equals("owner/repo")&&gh.ref.equals("feature/branch"),"Conectar repositorio y rama");
+    SourceSpec automatic=SourceSpec.github("Rama por defecto","owner/repo","","perfiles/saf");
+    check(automatic.isGitHub()&&automatic.ref.isEmpty()&&automatic.description().contains("predeterminada"),"Permite rama predeterminada sin imponer main");
+    String sha="0123456789abcdef0123456789abcdef01234567";
+    List<String> queries=new ArrayList<>(),formats=new ArrayList<>();
+    SourceSpec.Fetch fixture=(url,token,accept)->{
+       queries.add(url);formats.add(accept);
+       if(!url.startsWith("https://api.github.com/")||!token.equals("synthetic-token"))throw new AssertionError("Ámbito del token");
+       if(url.contains("/commits/"))return sha+"\n";
+       if(url.endsWith(Config.RULES+"?ref="+sha))return c.rules;
+       if(url.endsWith(Config.SYSTEMS+"?ref="+sha))return c.systems;
+       throw new AssertionError(url);
+    };
+    Config downloaded=automatic.download("synthetic-token",fixture);
+    check(queries.get(0).endsWith("/commits/HEAD")&&formats.get(0).equals("application/vnd.github.sha"),"Rama predeterminada resuelta con HEAD");
+    check(queries.size()==3&&queries.get(1).contains("/contents/perfiles/saf/"+Config.RULES+"?ref="+sha)&&queries.get(2).contains("/contents/perfiles/saf/"+Config.SYSTEMS+"?ref="+sha)&&formats.get(1).equals("application/vnd.github.raw+json")&&formats.get(2).equals("application/vnd.github.raw+json"),"Ambos XML se descargan del mismo SHA");
+    check(downloaded.rules.equals(c.rules)&&downloaded.systems.equals(c.systems),"Conserva ambos XML íntegros");
+    for(String ref:Arrays.asList("master","feature/branch","v2.0",sha)){
+      queries.clear();formats.clear();SourceSpec explicit=SourceSpec.github("Explícita","owner/repo",ref,"carpeta con espacios/sub");
+      explicit.download("synthetic-token",fixture);
+      check(queries.get(0).endsWith("/commits/"+SourceSpec.segment(ref))&&queries.get(1).contains("/contents/carpeta%20con%20espacios/sub/"),"Respeta referencia explícita "+ref);
+    }
+    queries.clear();blocked=false;try{SourceSpec.github("Inválida","owner/repo","inexistente","").download("",(url,token,accept)->{queries.add(url);throw new java.io.IOException("HTTP 422");});}catch(java.io.IOException e){blocked=true;}
+    check(blocked&&queries.size()==1&&queries.get(0).endsWith("/commits/inexistente"),"No cambia rama explícita inexistente");
+    queries.clear();blocked=false;try{automatic.download("",(url,token,accept)->{queries.add(url);return "{\"nested\":{\"sha\":\""+sha+"\"}}";});}catch(java.io.IOException e){blocked=true;}
+    check(blocked&&queries.size()==1,"Rechaza respuesta SHA de formato no previsto");
     SourceSpec https=SourceSpec.https("Mi servidor","https://example.org/a.xml","https://example.org/b.xml");check(!https.isGitHub()&&https.rules.endsWith("a.xml"),"Conectar dos URLs HTTPS");
+    queries.clear();Config publicPair=https.download("not-for-https",(url,token,accept)->{
+      if(!token.isEmpty()||accept!=null)throw new AssertionError("Token no debe ir a fuentes HTTPS");queries.add(url);return url.endsWith("a.xml")?c.rules:c.systems;
+    });
+    check(queries.equals(Arrays.asList(https.rules,https.systems))&&publicPair.rules.equals(c.rules)&&publicPair.systems.equals(c.systems),"Fuente HTTPS conserva URLs y no usa token GitHub");
     blocked=false;try{SourceSpec.https("No","http://example.org/a.xml","https://example.org/b.xml");}catch(Exception e){blocked=true;}check(blocked,"Rechaza HTTP");
     blocked=false;try{SourceSpec.https("No","https://user:pass@example.org/a.xml","https://example.org/b.xml");}catch(Exception e){blocked=true;}check(blocked,"No guarda credenciales en URLs");
     Config duplicated=c.duplicateSystem("psp","psp-copy","PSP copia");check(duplicated.commandsFor("psp-copy").equals(c.commandsFor("psp"))&&duplicated.systemMetadata("psp-copy")[2].equals("%ROMPATH%/psp-copy"),"Duplica todos los comandos y define nueva ruta");

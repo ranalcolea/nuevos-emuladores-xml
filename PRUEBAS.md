@@ -1,3 +1,10 @@
+# Validación 1.8 — fuentes GitHub genéricas
+- Reproducido: la rama inicial main era una suposición y el formulario rechazaba dejarla vacía. La API respondió 422 para main en un repositorio público con rama predeterminada master; HEAD devolvió el SHA correcto.
+- El campo vacío usa HEAD, que GitHub resuelve a un commit de la rama predeterminada. Se solicita la respuesta SHA de GitHub y se valida como 40 caracteres hexadecimales; los dos archivos se descargan fijados a ese SHA. No se buscan automáticamente otras ramas cuando una referencia explícita falla.
+- Verificación real de red con el código SourceSpec sobre un repositorio XML público con rama master: se descargaron sus 133 reglas, 224 sistemas y 963 comandos en perfil normal reparado; los dos archivos fueron idénticos a los obtenidos usando el SHA explícito. No se empaquetó esa configuración como fuente del usuario.
+- Pruebas deterministas del transporte: HEAD, pin de ambos archivos, master, rama con barra, etiqueta, SHA, carpeta con espacios, ausencia de referencia sin fallback, rechazo de SHA inválido y no uso de token en fuentes HTTPS. Formulario Android simulado que guarda una rama vacía, recupera después de reabrir y edita una referencia explícita.
+- 97 pruebas JVM (59 configuración y fuentes, 11 copias/ZIP, 27 reglas/variantes) y 49 pruebas Android simuladas (26 menús, 13 SAF, 9 detector, 1 interoperabilidad XML). Total: 146. No se modifica la detección ni el guardado. Acceso privado con token y teléfono físico no comprobados.
+
 # Validación 1.7 — importar configuraciones y recuperar borradores
 - Reproducido en 1.6: un borrador XML truncado impedía abrir la copia válida que debía repararlo. La fusión ya no es obligatoria: se ofrece abrir la copia íntegra aunque el borrador esté dañado, previa confirmación y respaldo exacto. Cancelar mantiene el borrador, y ES-DE queda intacto hasta guardar explícitamente.
 - Dos recorridos mediante el resultado del selector ZIP y un proveedor SAF simulado: cancelar y reemplazar un borrador enlazado dañado, comprobar copia exacta y reabrir el borrador válido; fusionar una configuración válida manteniendo la carpeta y los archivos intactos.

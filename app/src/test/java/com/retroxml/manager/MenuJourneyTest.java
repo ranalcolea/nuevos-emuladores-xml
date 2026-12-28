@@ -149,4 +149,21 @@ public class MenuJourneyTest {
         command.setText(original);idle();assertTrue(status.getText().toString().contains("Comando probado localmente"));
     }
     @Test public void managerOpensSystemChooser(){click("Editar");click("Sistemas y consolas");assertNotNull(ShadowAlertDialog.getLatestAlertDialog());ShadowAlertDialog.getLatestAlertDialog().getButton(DialogInterface.BUTTON_NEGATIVE).performClick();idle();has("Editar configuración");}
+    void fields(View view,java.util.List<EditText> out){if(view instanceof EditText)out.add((EditText)view);else if(view instanceof ViewGroup){ViewGroup g=(ViewGroup)view;for(int i=0;i<g.getChildCount();i++)fields(g.getChildAt(i),out);}}
+    @Test public void githubDefaultBranchCanBeSavedReopenedAndEdited()throws Exception{
+        sources();option(1);has("CONECTAR GITHUB");
+        java.util.List<EditText> entries=new java.util.ArrayList<>();fields(a.getWindow().getDecorView(),entries);assertEquals(4,entries.size());
+        assertEquals("",entries.get(2).getText().toString());
+        entries.get(0).setText("Catálogo genérico");entries.get(1).setText("https://github.com/example/repo");entries.get(3).setText("perfiles/saf");
+        click("Guardar fuente");idle();AlertDialog chooser=ShadowAlertDialog.getLatestAlertDialog();
+        assertTrue(chooser.getListView().getAdapter().getItem(3).toString().contains("rama predeterminada"));
+        org.json.JSONArray saved=new org.json.JSONArray(a.getPreferences(0).getString("sources","[]"));
+        assertEquals(1,saved.length());assertEquals("",saved.getJSONObject(0).getString("ref"));assertEquals("example/repo",saved.getJSONObject(0).getString("repo"));
+        chooser.dismiss();a.finish();idle();a=Robolectric.buildActivity(MainActivity.class).setup().get();
+        sources();option(3);option(1);has("CONECTAR GITHUB");entries.clear();fields(a.getWindow().getDecorView(),entries);
+        assertEquals("Catálogo genérico",entries.get(0).getText().toString());assertEquals("",entries.get(2).getText().toString());assertEquals("perfiles/saf",entries.get(3).getText().toString());
+        entries.get(2).setText("feature/branch");click("Guardar fuente");idle();chooser=ShadowAlertDialog.getLatestAlertDialog();assertTrue(chooser.getListView().getAdapter().getItem(3).toString().contains("feature/branch"));
+        saved=new org.json.JSONArray(a.getPreferences(0).getString("sources","[]"));assertEquals(1,saved.length());assertEquals("feature/branch",saved.getJSONObject(0).getString("ref"));
+    }
+
 }

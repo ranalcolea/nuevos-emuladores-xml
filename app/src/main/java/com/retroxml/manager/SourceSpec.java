@@ -12,7 +12,7 @@ public final class SourceSpec {
  public static SourceSpec github(String name,String repository,String ref,String folder)throws Exception{
     String r=repository.trim().replaceFirst("^https://github\\.com/","").replaceFirst("/$","").replaceFirst("\\.git$","");
     if(!r.matches("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")||r.contains(".."))throw new IOException("Indica propietario/repositorio (sin /tree).");
-    String b=ref.trim();if(b.isEmpty()||b.length()>250||b.contains("..")||b.contains("\\")||b.matches(".*[\\s?#].*"))throw new IOException("Rama, etiqueta o commit inválido");
+    String b=ref.trim();if(b.length()>250||b.contains("..")||b.contains("\\")||b.matches(".*[\\s?#].*"))throw new IOException("Rama, etiqueta o commit inválido");
     String d=folder.trim().replaceAll("^/+|/+$","");if(d.contains("\\")||d.contains("..")||d.contains("?")||d.contains("#"))throw new IOException("Carpeta inválida");
     for(String x:d.split("/"))if(x.equals(".")||x.equals("..")||(!d.isEmpty()&&x.isEmpty()))throw new IOException("Carpeta inválida");
     return new SourceSpec(label(name),r,b,d,"","");
@@ -31,24 +31,28 @@ public final class SourceSpec {
     return "https://api.github.com/repos/"+repo+"/contents/"+path+filename+"?ref="+segment(ref);
  }
  public boolean isGitHub(){return !repo.isEmpty();}
- public String description(){return isGitHub()?repo+" · "+ref+(folder.isEmpty()?"":" / "+folder):rules+"\n"+systems;}
- public Config download(String token)throws Exception{
+ public String description(){return isGitHub()?repo+" · "+(ref.isEmpty()?"rama predeterminada":ref)+(folder.isEmpty()?"":" / "+folder):rules+"\n"+systems;}
+ /** Injectable transport for deterministic source-regression tests. */
+ interface Fetch { String get(String path,String token,String accept)throws Exception; }
+ public Config download(String token)throws Exception{return download(token,SourceSpec::request);}
+ Config download(String token,Fetch fetch)throws Exception{
     if(isGitHub()){
-        // First pin a GitHub commit so both requests read the same revision.
-        String commit=raw("https://api.github.com/repos/"+repo+"/commits/"+segment(ref),token,false);
-        // Parse just the top-level sha field from the JSON response; use Android JSONObject in caller? Java regex bounded and strict.
-        java.util.regex.Matcher m=java.util.regex.Pattern.compile("\"sha\"\\s*:\\s*\"([0-9a-f]{40})\"").matcher(commit);
-        if(!m.find())throw new IOException("No se pudo identificar el commit de GitHub");
-        SourceSpec pinned=github(name,repo,m.group(1),folder);
-        return new Config(raw(pinned.apiUrl(Config.RULES),token,true),raw(pinned.apiUrl(Config.SYSTEMS),token,true));
+        // HEAD resolves the repository's actual default branch, not an assumed main/master.
+        // Explicit refs never fall back to another branch or revision.
+        String requested=ref.isEmpty()?"HEAD":ref;
+        String commit=fetch.get("https://api.github.com/repos/"+repo+"/commits/"+segment(requested),token,"application/vnd.github.sha").trim();
+        if(!commit.matches("[0-9a-f]{40}"))throw new IOException("No se pudo identificar el commit de GitHub");
+        SourceSpec pinned=github(name,repo,commit,folder);
+        return new Config(fetch.get(pinned.apiUrl(Config.RULES),token,"application/vnd.github.raw+json"),fetch.get(pinned.apiUrl(Config.SYSTEMS),token,"application/vnd.github.raw+json"));
     }
-    return new Config(raw(rules,"",false),raw(systems,"",false));
+    return new Config(fetch.get(rules,"",null),fetch.get(systems,"",null));
  }
- public static String raw(String path,String token,boolean githubRaw)throws Exception{
+ public static String raw(String path,String token,boolean githubRaw)throws Exception{return request(path,token,githubRaw?"application/vnd.github.raw+json":"application/vnd.github+json");}
+ private static String request(String path,String token,String accept)throws Exception{
     URL url=new URL(path);boolean api=url.getProtocol().equals("https")&&url.getHost().equals("api.github.com")&&url.getPort()==-1;
     if(!url.getProtocol().equals("https")||url.getUserInfo()!=null)throw new IOException("URL no válida");
     HttpURLConnection conn=(HttpURLConnection)url.openConnection();conn.setConnectTimeout(12000);conn.setReadTimeout(18000);conn.setInstanceFollowRedirects(false);
-    if(api){conn.setRequestProperty("Accept",githubRaw?"application/vnd.github.raw+json":"application/vnd.github+json");if(token!=null&&!token.trim().isEmpty())conn.setRequestProperty("Authorization","Bearer "+token.trim());conn.setRequestProperty("X-GitHub-Api-Version","2022-11-28");}
-    try{int status=conn.getResponseCode();if(status!=200)throw new IOException("La fuente respondió HTTP "+status+(api&&status==404?". Comprueba rama, carpeta o acceso del token.":"."));if(conn.getContentLengthLong()>Config.LIMIT)throw new IOException("Archivo demasiado grande");return Config.read(conn.getInputStream());}finally{conn.disconnect();}
+    if(api){conn.setRequestProperty("Accept",accept==null?"application/vnd.github+json":accept);if(token!=null&&!token.trim().isEmpty())conn.setRequestProperty("Authorization","Bearer "+token.trim());conn.setRequestProperty("X-GitHub-Api-Version","2022-11-28");}
+    try{int status=conn.getResponseCode();if(status!=200)throw new IOException("La fuente respondió HTTP "+status+(api&&(status==404||status==422)?". Comprueba rama, carpeta o acceso del token. Si quieres la rama predeterminada, deja el campo de rama vacío.":"."));if(conn.getContentLengthLong()>Config.LIMIT)throw new IOException("Archivo demasiado grande");return Config.read(conn.getInputStream());}finally{conn.disconnect();}
  }
 }

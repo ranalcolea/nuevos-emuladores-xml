@@ -109,7 +109,7 @@ public class MainActivity extends Activity {
         root.setOnApplyWindowInsetsListener((v,in)->{v.setPadding(0,in.getSystemWindowInsetTop(),0,in.getSystemWindowInsetBottom());return in;});
         LinearLayout banner=new LinearLayout(this);banner.setGravity(Gravity.CENTER_VERTICAL);banner.setPadding(dp(16),dp(12),dp(16),dp(12));banner.setBackground(box(0xff171831,0,0));root.addView(banner,new LinearLayout.LayoutParams(-1,-2));
         ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.esde_logo);logo.setContentDescription("Logo ES-DE");banner.addView(logo,new LinearLayout.LayoutParams(dp(54),dp(54)));
-        LinearLayout title=new LinearLayout(this);title.setOrientation(1);title.setPadding(dp(12),0,0,0);title.addView(text("RETRO XML",24,PINK,true));title.addView(text("ES-DE · 1.7",12,TEAL,true));banner.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        LinearLayout title=new LinearLayout(this);title.setOrientation(1);title.setPadding(dp(12),0,0,0);title.addView(text("RETRO XML",24,PINK,true));title.addView(text("ES-DE · 1.8",12,TEAL,true));banner.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         bar=new LinearLayout(this);bar.setPadding(dp(7),dp(7),dp(7),dp(7));
         for(String p:new String[]{"Inicio","Detectar","Editar","Copias"}){TextView b=text(p.equals("Detectar")?"Emuladores":p,12,p.equals(page)?TEAL:MUTED,true);b.setGravity(Gravity.CENTER);b.setMinHeight(dp(45));b.setBackground(box(p.equals(page)?0xff24354b:CARD,p.equals(page)?TEAL:0xff35405e,7));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(45),1);lp.setMargins(dp(2),0,dp(2),0);bar.addView(b,lp);b.setOnClickListener(v->navigate(p));}
         root.addView(bar,new LinearLayout.LayoutParams(-1,-2));scroll=new ScrollView(this);scroll.setFillViewport(true);body=new LinearLayout(this);body.setOrientation(1);body.setPadding(dp(15),dp(10),dp(15),dp(24));scroll.addView(body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));setContentView(root);root.requestApplyInsets();
@@ -513,7 +513,8 @@ public class MainActivity extends Activity {
         render("Fuentes");body.removeAllViews();heading(github?"CONECTAR GITHUB":"CONECTAR FUENTE HTTPS","Se guardan solo las direcciones. La descarga nunca modifica los XML sin confirmación.");
         EditText name=field(body,"Nombre de la fuente",old==null?"":old.name,false);
         EditText a=field(body,github?"Propietario/repositorio o URL GitHub":"URL completa de es_find_rules.xml",old==null?"":github?old.repo:old.rules,false);
-        EditText b=field(body,github?"Rama, etiqueta o commit":"URL completa de es_systems.xml",old==null?(github?"main":""):github?old.ref:old.systems,false);
+        EditText b=field(body,github?"Rama, etiqueta o commit (opcional)":"URL completa de es_systems.xml",old==null?"":github?old.ref:old.systems,false);
+        if(github)b.setHint("Vacío = rama predeterminada");
         EditText folder=github?field(body,"Carpeta dentro del repositorio (opcional)",old==null?"":old.folder,false):null;
         button(body,"Guardar fuente",TEAL,()->{try{
             SourceSpec spec=github?SourceSpec.github(name.getText().toString(),a.getText().toString(),b.getText().toString(),folder.getText().toString()):SourceSpec.https(name.getText().toString(),a.getText().toString(),b.getText().toString());
