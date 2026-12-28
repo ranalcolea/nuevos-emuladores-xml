@@ -122,7 +122,7 @@ public class MainActivity extends Activity {
         root.setOnApplyWindowInsetsListener((v,in)->{v.setPadding(0,in.getSystemWindowInsetTop(),0,in.getSystemWindowInsetBottom());return in;});
         LinearLayout banner=new LinearLayout(this);banner.setGravity(Gravity.CENTER_VERTICAL);banner.setPadding(dp(16),dp(12),dp(16),dp(12));banner.setBackground(box(0xff171831,0,0));root.addView(banner,new LinearLayout.LayoutParams(-1,-2));
         ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.esde_logo);logo.setContentDescription("Logo ES-DE");banner.addView(logo,new LinearLayout.LayoutParams(dp(54),dp(54)));
-        LinearLayout title=new LinearLayout(this);title.setOrientation(1);title.setPadding(dp(12),0,0,0);title.addView(text("RETRO XML",24,PINK,true));title.addView(text("ES-DE · 1.18",12,TEAL,true));banner.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        LinearLayout title=new LinearLayout(this);title.setOrientation(1);title.setPadding(dp(12),0,0,0);title.addView(text("RETRO XML",24,PINK,true));title.addView(text("ES-DE · 1.19",12,TEAL,true));banner.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         bar=new LinearLayout(this);bar.setPadding(dp(7),dp(7),dp(7),dp(7));
         for(String p:new String[]{"Inicio","Detectar","Editar","Copias"}){TextView b=text(p.equals("Detectar")?"Emuladores":p,12,p.equals(page)?TEAL:MUTED,true);b.setGravity(Gravity.CENTER);b.setMinHeight(dp(45));b.setBackground(box(p.equals(page)?0xff24354b:CARD,p.equals(page)?TEAL:0xff35405e,7));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(45),1);lp.setMargins(dp(2),0,dp(2),0);bar.addView(b,lp);b.setOnClickListener(v->navigate(p));}
         root.addView(bar,new LinearLayout.LayoutParams(-1,-2));scroll=new ScrollView(this);scroll.setFillViewport(true);body=new LinearLayout(this);body.setOrientation(1);body.setPadding(dp(15),dp(10),dp(15),dp(24));scroll.addView(body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));setContentView(root);root.requestApplyInsets();
@@ -540,7 +540,8 @@ public class MainActivity extends Activity {
         heading("Editar configuración","Elige qué quieres modificar. Guarda al terminar.");
         Config.Report report=work.validate();
         LinearLayout review=card(body);
-        review.addView(text(report.ok()?"XML válidos · "+report.systems+" sistemas":report.errors.size()+" errores por corregir",17,report.ok()?TEAL:GOLD,true));
+        String pending=report.errors.size()==1?"1 error por corregir":report.errors.size()+" errores por corregir";
+        review.addView(text(report.ok()?"XML válidos · "+report.systems+" sistemas":pending,17,report.ok()?TEAL:GOLD,true));
         review.addView(text("Solo se modifica el borrador hasta guardar.",13,MUTED,false));
         button(review,"Revisar errores y avisos",GOLD,this::validationMenu);
         button(review,"Comparar con originales ES-DE",TEAL,this::completeOfficial);
@@ -562,21 +563,33 @@ public class MainActivity extends Activity {
         }).setNegativeButton("Cancelar",null).show();
     }
     private void validationMenu(){
-        Config.Report report=work.validate();
-        new AlertDialog.Builder(this).setTitle("Validación de los XML")
-            .setMessage(report.detail()).setPositiveButton("Editar sistemas",(d,w)->rawEdit(false,firstErrorLine(false)))
-            .setNeutralButton("Editar reglas",(d,w)->rawEdit(true,firstErrorLine(true))).setNegativeButton("Cerrar",null).show();
+        Config source=work;
+        Config.Report report=source.validate();
+        AlertDialog.Builder dialog=new AlertDialog.Builder(this)
+            .setPositiveButton("Editar sistemas",(d,w)->rawEdit(false,firstErrorLine(false)))
+            .setNeutralButton("Editar reglas",(d,w)->rawEdit(true,firstErrorLine(true))).setNegativeButton("Cerrar",null);
+        if(report.ok()){
+            dialog.setTitle("Validación de los XML").setMessage(report.detail()).show();
+            return;
+        }
+        List<String> rows=new ArrayList<>();
+        for(Config.Problem problem:report.problems)rows.add(problem.title());
+        rows.add("Ver informe completo y avisos");
+        dialog.setTitle("Reparación guiada · elige un error").setItems(rows.toArray(new String[0]),(d,i)->{
+            if(work!=source){validationMenu();return;}
+            if(i==report.problems.size()){info("Validación de los XML",report.detail());return;}
+            Config.Problem problem=report.problems.get(i);
+            try{
+                if(problem.opensCommand()){
+                    String row=source.commandsFor(problem.system).get(problem.index);
+                    editCommand(problem.system,problem.index,row,problem.title());
+                }else rawEdit(problem.rules,problem.line(source),problem.title());
+            }catch(Exception e){error(e);}
+        }).show();
     }
     private int firstErrorLine(boolean rules){
         Config.Report report=work.validateDocument(rules);
-        for(String error:report.errors){Matcher m=Pattern.compile("línea (\\d+)").matcher(error);if(m.find())try{return Integer.parseInt(m.group(1));}catch(Exception ignored){}
-            int colon=error.indexOf(": ");if(colon<0)continue;String key=error.substring(colon+2).split(" · ",2)[0].trim();
-            if(key.isEmpty())continue;String xml=rules?work.rules:work.systems;
-            String target=rules?"name=\""+key+"\"":"<name>"+key+"</name>";
-            int offset=xml.indexOf(target);if(offset<0&&rules)offset=xml.indexOf("name='"+key+"'");
-            if(offset>=0){int line=1;for(int j=0;j<offset;j++){char ch=xml.charAt(j);if(ch=='\n'||(ch=='\r'&&(j+1==xml.length()||xml.charAt(j+1)!='\n')))line++;}return line;}
-        }
-        return 1;
+        return report.problems.isEmpty()?1:report.problems.get(0).line(work);
     }
     private void completeOfficial(){
         try{
@@ -585,7 +598,7 @@ public class MainActivity extends Activity {
             boolean unchanged=storage.same(work,completed.config);
             String diff=work.officialDiff(completed.config,official);
             render("Comparar");scroll.removeView(body);root.removeView(scroll);body.removeAllViews();body.setPadding(dp(10),dp(6),dp(10),dp(6));
-            root.addView(body,new LinearLayout.LayoutParams(-1,0,1));heading("Comparar con ES-DE",completed.summary()+"\n+ Añadido · ~ Completado · = Conservado");
+            root.addView(body,new LinearLayout.LayoutParams(-1,0,1));heading("Comparar con ES-DE",completed.summary()+"\n+ Añadido · ~ Completado · - Retirado · = Conservado");
             // Render individual rows, never put a complete large XML or diff into one TextView.
             body.addView(text("Compara con el catálogo oficial incluido. No se sustituye ningún comando personalizado.",14,MUTED,false));
             if(!unchanged)button(body,"Aplicar cambios oficiales",TEAL,()->confirm("Completar catálogo oficial",completed.summary()+"\nSe conservará una copia del borrador anterior.",()->{
@@ -595,19 +608,21 @@ public class MainActivity extends Activity {
             button(body,"Cancelar",MUTED,()->navigate("Editar"));
             ListView changes=new ListView(this);String[] lines=diff.split("\\n");
             changes.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_list_item_1,lines){
-                @Override public View getView(int i,View recycled,ViewGroup parent){String line=getItem(i);TextView row=recycled instanceof TextView?(TextView)recycled:text("",13,MUTED,false);row.setText(line);row.setTextColor(line.startsWith("+")?TEAL:line.startsWith("~")?GOLD:MUTED);row.setPadding(0,dp(5),0,dp(5));return row;}
+                @Override public View getView(int i,View recycled,ViewGroup parent){String line=getItem(i);TextView row=recycled instanceof TextView?(TextView)recycled:text("",13,MUTED,false);row.setText(line);row.setTextColor(line.startsWith("+")?TEAL:line.startsWith("~")?GOLD:line.startsWith("-")?PINK:MUTED);row.setPadding(0,dp(5),0,dp(5));return row;}
             });
             body.addView(changes,new LinearLayout.LayoutParams(-1,0,1));
         }catch(Exception e){error(e);}
     }
     private void rawEdit(boolean rules){rawEdit(rules,1);}
-    private void rawEdit(boolean rules,int line){
+    private void rawEdit(boolean rules,int line){rawEdit(rules,line,null);}
+    private void rawEdit(boolean rules,int line,String problem){
         render("Editar XML");
         scroll.removeView(body);root.removeView(scroll);body.removeAllViews();body.setPadding(dp(10),dp(6),dp(10),dp(6));
         root.addView(body,new LinearLayout.LayoutParams(-1,0,1));
         String initial=rules?work.rules:work.systems;
         XmlPages chunks=new XmlPages(initial);
         body.addView(text(rules?Config.RULES:Config.SYSTEMS,18,TEAL,true));
+        if(problem!=null)body.addView(text("Línea "+line+" · "+problem,13,GOLD,false));
         body.addView(text("Desliza todo el XML. Toca una parte del texto para editarla.",12,MUTED,false));
         ListView list=new ListView(this);list.setDividerHeight(dp(1));list.setSaveEnabled(false);
         BaseAdapter adapter=new BaseAdapter(){
@@ -672,11 +687,41 @@ public class MainActivity extends Activity {
         }).setNegativeButton("Cancelar",null).show();
     }catch(Exception e){error(e);}}
     private void editCommand(String system,int index,String row){
-        render("Comando");body.removeAllViews();heading("EDITAR COMANDO",system);
+        editCommand(system,index,row,null);
+    }
+    private void editCommand(String system,int index,String row,String problem){
+        Config source=work;
+        render("Comando");body.removeAllViews();heading("EDITAR COMANDO",problem==null?system:problem);
         int nl=row.indexOf('\n');EditText label=field(body,"Etiqueta",row.substring(0,nl),false);EditText cmd=field(body,"Comando",row.substring(nl+1),true);
-        button(body,"Aceptar cambios",TEAL,()->{try{draft(work.replaceCommand(system,index,label.getText().toString(),cmd.getText().toString(),false),"Comando editado");render("Editar");}catch(Exception e){error(e);}});
-        button(body,"Eliminar este comando",PINK,()->confirm("Eliminar alternativa","Se elimina solo este comando del borrador; no el sistema ni las ROM.",()->{try{draft(work.replaceCommand(system,index,"","",true),"Alternativa eliminada");render("Editar");}catch(Exception e){error(e);}}));
+        if(problem!=null){
+            body.addView(text("Corrige este comando. Podrás revisar los errores restantes antes de guardar en ES-DE.",13,GOLD,false));
+            cmd.requestFocus();
+        }
+        button(body,"Aceptar cambios",TEAL,()->applyCommand(source,system,index,label.getText().toString(),cmd.getText().toString(),false));
+        button(body,"Eliminar este comando",PINK,()->confirm("Eliminar alternativa","Se elimina solo este comando del borrador; no el sistema ni las ROM.",()->applyCommand(source,system,index,"","",true)));
         editGuard=()->!row.substring(0,nl).equals(label.getText().toString())||!row.substring(nl+1).equals(cmd.getText().toString());button(body,"Cancelar",MUTED,()->navigate("Editar"));
+    }
+    private void applyCommand(Config source,String system,int index,String label,String command,boolean remove){
+        try{
+            if(source!=work)throw new IOException("El borrador ha cambiado. Vuelve a abrir el comando.");
+            Config next=source.replaceCommand(system,index,label,command,remove);
+            Config.Report report=next.validate();
+            if(next==source&&!report.ok()){msg("Corrige el comando para continuar.");return;}
+            if(report.ok()){
+                draft(next,remove?"Alternativa eliminada":"Comando editado");
+                render("Editar");
+                return;
+            }
+            String pending=report.errors.size()==1?"Queda 1 error.":"Quedan "+report.errors.size()+" errores.";
+            confirm("Guardar corrección parcial",pending+" Solo se actualizará el borrador local. Continúa la reparación antes de guardar en ES-DE.",()->{
+                try{
+                    if(source!=work)throw new IOException("El borrador ha cambiado. Revisa los errores pendientes.");
+                    saveLocal("draft.zip",next);
+                    work=next;activeSource="Borrador pendiente de corregir";
+                    render("Editar");validationMenu();
+                }catch(Exception e){error(e);}
+            });
+        }catch(Exception e){error(e);}
     }
     private void newRule(){
         render("Regla");body.removeAllViews();heading("NUEVA REGLA","Para configuraciones manuales o emuladores aún no instalados.");

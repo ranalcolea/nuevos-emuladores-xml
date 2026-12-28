@@ -154,6 +154,84 @@ public class ConfigTest{
     check(resolved.config.commandsFor("psp").equals(c.commandsFor("psp")),"El placeholder provisional no deja de lanzar PSP como primera opción");
     check(resolved.config.completeOfficial(c).config.systems.equals(resolved.config.systems),"Completar provisional es idempotente");
     check(provisional.officialDiff(resolved.config,c).contains("+ psp")||provisional.officialDiff(resolved.config,c).contains("~ psp"),"Diff muestra comandos oficiales añadidos");
+    check(provisional.officialDiff(resolved.config,c).contains("- psp · PLACEHOLDER %ROM%"),"Vista previa del provisional retirado");
+    guidedRepairs();
+    removalPreview();
     System.out.println(n+" pruebas aprobadas");
+ }
+ static void guidedRepairs()throws Exception{
+    String start="<systemList><system><name>ags</name><path>/mis juegos</path>";
+    String end="</system></systemList>";
+    String own="<command label='Propio' extra='ok'>launch %ROM%</command><!-- conservar -->";
+    Config bad=new Config("<ruleList/>",start+"<command label='A'/>"+own+"<command label='B' opt='2'/>"+end);
+    Config.Report report=bad.validate();
+    Config.Problem second=report.problems.get(1);
+    check(report.problems.size()==2&&second.opensCommand()&&second.index==2&&second.system.equals("ags")
+        &&second.title().contains("comando 3")&&second.title().contains("B"),"La guía distingue errores idénticos por posición");
+    Config first=bad.replaceCommand(second.system,second.index,"B","launch-b %ROM%",false);
+    check(first.validate().errors.size()==1&&first.validate().problems.get(0).index==0,"Permite reparar primero el segundo error");
+    check(first.commandsFor("ags").equals(Arrays.asList("A\n","Propio\nlaunch %ROM%","B\nlaunch-b %ROM%"))
+        &&first.rules.equals(bad.rules)&&first.systems.contains("<!-- conservar -->")&&first.systems.contains("opt=\"2\"")
+        &&first.systems.contains("extra=\"ok\"")&&first.systems.contains("/mis juegos"),"Conserva prioridad, ruta, atributos y comentario");
+    check(bad.validate().errors.size()==2,"La operación no altera el original");
+    Config repeated=new Config(bad.rules,start+"<command label='X'/><command label='X'/>"+end);
+    Config.Problem last=repeated.validate().problems.get(1);
+    check(last.opensCommand()&&repeated.replaceCommand(last.system,last.index,"X","second",false)
+        .commandsFor("ags").equals(Arrays.asList("X\n","X\nsecond")),"No confunde dos etiquetas idénticas");
+    Config fixed=first.replaceCommand("ags",0,"A","launch-a %ROM%",false);
+    check(fixed.validate().ok()&&fixed.validate().problems.isEmpty(),"La última reparación valida los dos XML");
+    check(fixed.replaceCommand("ags",0,"A","launch-a %ROM%",false)==fixed,"Repetir la corrección deja el XML intacto");
+    check(bad.replaceCommand("ags",0,"A","",true).validate().problems.get(0).index==1,"Actualiza los índices tras una eliminación explícita");
+    rejectEdit(bad,0,"A","%EMULATOR_ROTO %ROM%","Impide sustituir un error por otro");
+    rejectEdit(bad,1,"Propio","otra orden","Impide cambios parciales sin progreso");
+    rejectEdit(bad,2,"A","launch-b %ROM%","No crea etiquetas duplicadas");
+    rejectEdit(fixed,0,"A"," ","Un XML válido no pasa a inválido");
+    rejectEdit(fixed,0,"A","%EMULATOR_ROTO %ROM%","No introduce una variable incompleta en un par válido");
+    Config broken=new Config(bad.rules,start+"<command label='A'>%EMULATOR_ROTO %ROM%</command><command/>"+end);
+    check(broken.validate().problems.get(0).opensCommand()&&broken.replaceCommand("ags",0,"A","fixed",false)
+        .validate().errors.size()==1,"Guía la reparación de una variable incompleta");
+    Config duplicate=new Config(bad.rules,start+"<command/></system>\n<system><name>ags</name><command/>"+end);
+    check(!duplicate.validate().problems.get(0).opensCommand()&&duplicate.validate().problems.get(1).line(duplicate)==2,
+        "Un sistema duplicado abre el XML sin adivinar el destino");
+    rejectEdit(duplicate,0,"","x","No edita el primer sistema por accidente");
+    Config nested=new Config(bad.rules,start+"\r\n<!-- <command/> -->\r\n<command><!-- nota --><![CDATA[ ]]></command>"+end);
+    Config.Problem special=nested.validate().problems.get(0);
+    check(!special.opensCommand()&&special.line(nested)==3,"Abre XML en la línea real con comentarios y CDATA");
+    rejectEdit(nested,0,"","x","No aplana contenido XML especial");
+    Config rules=new Config("<ruleList><emulator name='R'><rule type='androidpackage'>\n<entry>bad</entry></rule></emulator></ruleList>",bad.systems);
+    Config.Problem entry=rules.validate().problems.get(0);
+    check(entry.rules&&!entry.opensCommand()&&entry.line(rules)==2,"Abre la entrada de regla inválida en su archivo");
+    Config partial=rules.replaceCommand("ags",0,"A","fixed",false);
+    check(partial.rules.equals(rules.rules)&&partial.validate().errors.size()==2,
+        "Una reparación de sistemas conserva los errores pendientes del otro XML");
+    Config malformed=new Config("<ruleList>\n</wrong>","<systemList/>");
+    check(malformed.validate().problems.get(0).rules&&malformed.validate().problems.get(0).line(malformed)==2,
+        "La guía conserva la línea indicada por el parser XML");
+ }
+ static void rejectEdit(Config cfg,int index,String label,String command,String reason)throws Exception{
+    try{cfg.replaceCommand("ags",index,label,command,false);throw new AssertionError(reason);}
+    catch(java.io.IOException expected){check(true,reason);}
+ }
+ static void removalPreview()throws Exception{
+    String start="<systemList><system><name>ags</name>",end="</system></systemList>";
+    String own="<command label='Propio'>launch %ROM%</command>";
+    Config official=new Config("<ruleList/>",start+"<command>PLACEHOLDER %ROM%</command>"+end);
+    Config before=new Config(official.rules,start+"<command/>"+own+end);
+    Config after=before.completeOfficial(official).config;
+    check(before.officialDiff(after,official).equals("- ags · comando vacío sin etiqueta"),"Una retirada aislada figura en la comparación");
+    Config again=after.completeOfficial(official).config;
+    check(again.systems.equals(after.systems)&&after.officialDiff(again,official).equals("Sin diferencias de contenido."),
+        "La segunda comparación no inventa retiradas");
+    Config missing=new Config(official.rules,start+"<command/>"+end);
+    String fill=missing.officialDiff(missing.completeOfficial(official).config,official);
+    check(fill.contains("~ ags")&&!fill.contains("- ags"),"Completar un hueco no equivale a retirarlo");
+    Config ambiguous=new Config(official.rules,start+"<command label='X'/>"+own+end);
+    check(!ambiguous.officialDiff(ambiguous.completeOfficial(official).config,official).contains("- ags"),"Una orden ambigua conservada no figura como retirada");
+    String rule="<emulator name='R'><rule type='androidpackage'><entry>org.example/.Main</entry></rule></emulator>";
+    Config catalog=new Config("<ruleList>"+rule+"</ruleList>","<systemList/>");
+    Config gaps=new Config("<ruleList><emulator/>"+rule.replace("<entry>","<entry/><entry>")+"</ruleList>","<systemList><system/></systemList>");
+    String changes=gaps.officialDiff(gaps.completeOfficial(catalog).config,catalog);
+    check(changes.contains("- Regla vacía")&&changes.contains("- Sistema vacío")&&changes.contains("- R · componente vacío"),
+        "Muestra retiradas de sistemas, reglas y componentes vacíos");
  }
 }

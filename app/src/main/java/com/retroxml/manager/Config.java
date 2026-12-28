@@ -43,8 +43,59 @@ public final class Config {
     static Element find(Element root,String tag,String key,boolean attr){
         for(Element e:children(root,tag))if((attr?id(e):value(e,"name")).equals(key))return e; return null;
     }
+    /** Keep the actual failing node, never infer an editor target from translated messages. */
+    static final class Problem {
+        final String message,system;
+        final boolean rules;
+        final int index;
+        private final Element node;
+        private final int parseLine;
+        Problem(String message,boolean rules,Element node,int line,String system,int index){
+            this.message=message;this.rules=rules;this.node=node;this.parseLine=line;
+            this.system=system;this.index=index;
+        }
+        String title(){
+            if(index<0)return message+" · "+(rules?RULES:SYSTEMS);
+            String label=node.getAttribute("label");
+            String suffix=label.isEmpty()?" (sin etiqueta)":message.endsWith(" · "+label)?"":" · "+label;
+            return message+" · comando "+(index+1)+suffix;
+        }
+        boolean opensCommand(){
+            return index>=0&&plainCommand(node)&&uniqueSystem(node.getOwnerDocument(),system)!=null;
+        }
+        int line(Config source){
+            if(node==null)return Math.max(1,parseLine);
+            // DOM and start tags share document order. Skip fake tags inside XML markup.
+            String xml=rules?source.rules:source.systems;
+            NodeList elements=node.getOwnerDocument().getElementsByTagName("*");
+            int ordinal=0;
+            try{
+                for(int p=0;(p=xml.indexOf('<',p))>=0;){
+                    if(xml.startsWith("<!--",p)){p=afterMarkup(xml,p+4,"-->");continue;}
+                    if(xml.startsWith("<![CDATA[",p)){p=afterMarkup(xml,p+9,"]]>");continue;}
+                    if(xml.startsWith("<?",p)){p=afterMarkup(xml,p+2,"?>");continue;}
+                    if(xml.charAt(p+1)!='/'&&elements.item(ordinal++)==node){
+                        int line=1;
+                        for(int i=0;i<p;i++)if(xml.charAt(i)=='\n'||(xml.charAt(i)=='\r'&&xml.charAt(i+1)!='\n'))line++;
+                        return line;
+                    }
+                    p=tagEnd(xml,p+1)+1;
+                }
+            }catch(IOException ignored){/* Fall back to the start of the selected file. */}
+            return 1;
+        }
+    }
     public static final class Report {
         public final List<String> errors=new ArrayList<>(), warnings=new ArrayList<>();
+        final List<Problem> problems=new ArrayList<>();
+        private void add(Problem problem){problems.add(problem);errors.add(problem.message);}
+        private void xml(boolean rules,Exception e){
+            int line=e instanceof org.xml.sax.SAXParseException?((org.xml.sax.SAXParseException)e).getLineNumber():1;
+            add(new Problem(xmlError(rules?RULES:SYSTEMS,e),rules,null,line,null,-1));
+        }
+        private void issue(String message,boolean rules,Element node){
+            add(new Problem(message,rules,node,1,null,-1));
+        }
         public int emulators, systems, commands, retroSaf, retroNormal;
         public boolean ok(){return errors.isEmpty();}
         public String summary(){return emulators+" emuladores · "+systems+" sistemas · "+commands+" comandos\nRetroArch: "+retroNormal+" normal / "+retroSaf+" SAF";}
@@ -53,20 +104,20 @@ public final class Config {
     public Report validate() {
         Report r=new Report();
         Element rr=null,ss=null;
-        try{rr=parse(rules).getDocumentElement();if(!"ruleList".equals(rr.getTagName()))throw new IOException("Se esperaba ruleList");}catch(Exception e){r.errors.add(xmlError(RULES,e));}
-        try{ss=parse(systems).getDocumentElement();if(!"systemList".equals(ss.getTagName()))throw new IOException("Se esperaba systemList");}catch(Exception e){r.errors.add(xmlError(SYSTEMS,e));}
+        try{rr=parse(rules).getDocumentElement();if(!"ruleList".equals(rr.getTagName()))throw new IOException("Se esperaba ruleList");}catch(Exception e){r.xml(true,e);}
+        try{ss=parse(systems).getDocumentElement();if(!"systemList".equals(ss.getTagName()))throw new IOException("Se esperaba systemList");}catch(Exception e){r.xml(false,e);}
         if(!r.ok())return r;
         try{
             Set<String> ids=new HashSet<>(), systemsSeen=new HashSet<>(), retroRules=retroArchRules(rr);
             for(Element e:children(rr,"emulator")){
                 String n=id(e);
-                if(n.isEmpty()||!ids.add(n))r.errors.add("Regla vacía o duplicada: "+n);
+                if(n.isEmpty()||!ids.add(n))r.issue("Regla vacía o duplicada: "+n,true,e);
                 r.emulators++;
                 boolean has=false;Set<String> unique=new HashSet<>();
                 for(Element rule:children(e,"rule")) if("androidpackage".equals(rule.getAttribute("type")))
                     for(Element en:children(rule,"entry")){
                         String v=en.getTextContent().trim(); has=true;
-                        if(!validComponent(v))r.errors.add("Paquete/actividad inválido: "+n+" · "+v);
+                        if(!validComponent(v))r.issue("Paquete/actividad inválido: "+n+" · "+v,true,en);
                         if(!unique.add(v))r.warnings.add("Entrada repetida: "+n+" · "+v);
                     }
                 if(!has)r.warnings.add("Sin androidpackage: "+n);
@@ -75,18 +126,19 @@ public final class Config {
                 String n=value(e,"name");
                 if(n.isEmpty()){r.warnings.add("Bloque de sistema vacío (conservado).");continue;}
                 r.systems++;
-                if(!systemsSeen.add(n))r.errors.add("Sistema duplicado: "+n);
+                if(!systemsSeen.add(n))r.issue("Sistema duplicado: "+n,false,e);
                 Set<String> labels=new HashSet<>();
+                int index=-1;
                 for(Element c:children(e,"command")){
-                    r.commands++; String t=c.getTextContent();
-                    if(t.trim().isEmpty())r.errors.add("Comando vacío: "+n);
+                    index++;r.commands++; String t=c.getTextContent();
+                    if(t.trim().isEmpty())r.add(new Problem("Comando vacío: "+n,false,c,1,n,index));
                     if(c.hasAttribute("label")&&!labels.add(c.getAttribute("label")))r.warnings.add("Etiqueta repetida: "+n+" · "+c.getAttribute("label"));
-                    if(BROKEN.matcher(t).find())r.errors.add("Variable de emulador incompleta: "+n+" · "+c.getAttribute("label"));
+                    if(BROKEN.matcher(t).find())r.add(new Problem("Variable de emulador incompleta: "+n+" · "+c.getAttribute("label"),false,c,1,n,index));
                     Matcher m=REF.matcher(t);while(m.find())if(!ids.contains(m.group(1)))r.warnings.add("Regla no incluida en esta copia: "+m.group(1)+" ("+n+")");
                     RomArgument retro=retroRomArgument(t,retroRules);if(retro!=null){if(retro.saf)r.retroSaf++;else r.retroNormal++;}
                 }
             }
-        }catch(Exception e){r.errors.add("No se pudo validar el contenido: "+e.getMessage());}
+        }catch(Exception e){r.issue("No se pudo validar el contenido: "+e.getMessage(),false,null);}
         return r;
     }
     private static String xmlError(String file,Exception e){
@@ -325,16 +377,50 @@ public final class Config {
         Element sys=find(parse(systems).getDocumentElement(),"system",system,false);if(sys==null)throw new IOException("Sistema no encontrado");
         List<String> rows=new ArrayList<>();for(Element c:children(sys,"command"))rows.add(c.getAttribute("label")+"\n"+c.getTextContent());return rows;
     }
+    private static Element uniqueSystem(Document doc,String name){
+        Element match=null;
+        if(name.isEmpty())return null;
+        for(Element e:children(doc.getDocumentElement(),"system"))if(name.equals(value(e,"name"))){
+            if(match!=null)return null;
+            match=e;
+        }
+        return match;
+    }
+    private static boolean plainCommand(Element c){
+        if(c.getAttribute("label").contains("\n"))return false;
+        for(Node n=c.getFirstChild();n!=null;n=n.getNextSibling())if(n.getNodeType()!=Node.TEXT_NODE)return false;
+        return true;
+    }
     public Config replaceCommand(String system,int index,String label,String command,boolean remove)throws Exception{
-        Document d=parse(systems);Element sys=find(d.getDocumentElement(),"system",system,false);if(sys==null)throw new IOException("Sistema no encontrado");
+        Document d=parse(systems);Element sys=uniqueSystem(d,system);
+        if(sys==null)throw new IOException("Sistema ausente o duplicado. Revisa es_systems.xml.");
         List<Element> cs=children(sys,"command");if(index<0||index>=cs.size())throw new IOException("Comando no encontrado");Element c=cs.get(index);
         if(remove){if(cs.size()<=1)throw new IOException("El sistema debe conservar al menos un comando");sys.removeChild(c);}
         else{String beforeLabel=c.getAttribute("label"),beforeCommand=c.getTextContent();
             if(beforeLabel.equals(label)&&beforeCommand.equals(command))return this;
             if(!beforeCommand.equals(command)&&(command.trim().isEmpty()||command.length()>4000))throw new IOException("Comando vacío o demasiado largo");
             if(!beforeLabel.equals(label))for(Element x:cs)if(x!=c&&!label.isEmpty()&&label.equals(x.getAttribute("label")))throw new IOException("Etiqueta duplicada");
-            if(label.isEmpty())c.removeAttribute("label");else c.setAttribute("label",label);c.setTextContent(command);
-        }Config out=new Config(rules,serialize(d));if(!out.validate().ok())throw new IOException(out.validate().detail());return out;
+            if(!beforeLabel.equals(label)){
+                if(label.isEmpty())c.removeAttribute("label");else c.setAttribute("label",label);
+            }
+            if(!beforeCommand.equals(command)){
+                if(!plainCommand(c))throw new IOException("Edita este comando en el XML para conservar su contenido especial.");
+                if(BROKEN.matcher(command).find())throw new IOException("Variable de emulador incompleta.");
+                c.setTextContent(command);
+            }
+        }
+        Config out=new Config(rules,serialize(d));
+        Report after=out.validate();
+        if(!after.ok()){
+            // Only a strict reduction of the existing errors is a partial repair.
+            // Equal messages may refer to different commands in the same system.
+            Report before=validate();
+            if(after.errors.size()>=before.errors.size())throw new IOException(after.detail());
+            Map<String,Integer> remaining=new HashMap<>();
+            for(String error:before.errors)remaining.merge(error,1,Integer::sum);
+            for(String error:after.errors)if(remaining.merge(error,-1,Integer::sum)<0)throw new IOException(after.detail());
+        }
+        return out;
     }
     public Config replaceEntries(String id,List<String> entries)throws Exception{
         Document d=parse(rules);Element em=find(d.getDocumentElement(),"emulator",id,true);if(em==null)throw new IOException("Regla no encontrada");
@@ -453,7 +539,7 @@ public final class Config {
     }
     public static final class Merge {
         public Config config; public int rules,entries,systems,commands,conflicts,repaired,emptyBlocks;
-        public String summary(){return "Añade: "+rules+" reglas, "+entries+" componentes, "+systems+" sistemas, "+commands+" comandos. Conflictos conservados sin reemplazar: "+conflicts+(repaired+emptyBlocks==0?"":"\nCampos rellenados: "+repaired+" · bloques literalmente vacíos retirados: "+emptyBlocks);}
+        public String summary(){return "Añade: "+rules+" reglas, "+entries+" componentes, "+systems+" sistemas, "+commands+" comandos. Conflictos conservados sin reemplazar: "+conflicts+(repaired+emptyBlocks==0?"":"\nCampos rellenados: "+repaired+" · elementos retirados: "+emptyBlocks);}
     }
     /** Complete a syntactically readable local catalogue from the pinned official pair.
      * Existing nonempty metadata, command labels, and component order always win.
@@ -541,25 +627,57 @@ public final class Config {
             for(String error:result.config.validate().errors)if(!oldErrors.remove(error))throw new IOException("La comparación introduciría un error nuevo: "+error);
         }result.emptyBlocks=removed;return result;
     }
+    private static int emptyCount(Element parent,String tag){
+        int count=0;
+        for(Element e:children(parent,tag))if(emptySystem(e))count++;
+        return count;
+    }
+    private static int emptyPackages(Element emulator){
+        int count=0;
+        for(Element r:children(emulator,"rule"))if("androidpackage".equals(r.getAttribute("type")))
+            count+=emptyCount(r,"entry");
+        return count;
+    }
+    private static void removals(List<String> lines,String what,int count){
+        if(count>0)lines.add("- "+what+" × "+count);
+    }
     /** Semantic preview of the actual proposed changes, plus preserved local alternatives. */
     public String officialDiff(Config next,Config official)throws Exception{
         List<String> lines=new ArrayList<>();
         Element beforeRules=parse(rules).getDocumentElement(),afterRules=parse(next.rules).getDocumentElement();
+        removals(lines,"Regla vacía",emptyCount(beforeRules,"emulator")-emptyCount(afterRules,"emulator"));
         for(Element e:children(afterRules,"emulator")){
             Element previous=find(beforeRules,"emulator",id(e),true);
             if(previous==null)lines.add("+ Regla "+id(e));
+            else removals(lines,id(e)+" · componente vacío",emptyPackages(previous)-emptyPackages(e));
             Set<String> existing=new HashSet<>();
             if(previous!=null)for(Element r:children(previous,"rule"))for(Element entry:children(r,"entry"))existing.add(r.getAttribute("type")+"|"+entry.getTextContent());
             for(Element r:children(e,"rule"))for(Element entry:children(r,"entry"))if(!existing.contains(r.getAttribute("type")+"|"+entry.getTextContent()))lines.add("+ "+id(e)+" · "+entry.getTextContent());
         }
         Element before=parse(systems).getDocumentElement(),after=parse(next.systems).getDocumentElement(),original=parse(official.systems).getDocumentElement();
+        removals(lines,"Sistema vacío",emptyCount(before,"system")-emptyCount(after,"system"));
         for(Element e:children(after,"system")){
             String name=value(e,"name");if(name.isEmpty())continue;
             Element previous=find(before,"system",name,false);
             if(previous==null)lines.add("+ Sistema "+name+" · "+value(e,"fullname"));
             else for(String tag:new String[]{"fullname","path","extension","platform","theme"})if(!value(previous,tag).equals(value(e,tag)))lines.add("~ "+name+" · "+tag+": "+value(e,tag));
             List<Element> old=previous==null?Collections.emptyList():children(previous,"command");
-            for(Element command:children(e,"command")){
+            List<Element> current=children(e,"command");
+            // A filled gap keeps its slot. Count slots by label, even if other labels were added.
+            int lostSlots=0;
+            boolean hadGap=false,hadProvisional=false;
+            for(Element c:old)if(c.getAttribute("label").isEmpty()){
+                lostSlots++;
+                if(emptySystem(c))hadGap=true;
+                if(c.getTextContent().equals("PLACEHOLDER %ROM%"))hadProvisional=true;
+            }
+            for(Element c:current)if(c.getAttribute("label").isEmpty()){
+                lostSlots--;
+                if(c.getTextContent().equals("PLACEHOLDER %ROM%"))hadProvisional=false;
+            }
+            if(hadGap&&lostSlots>0)lines.add("- "+name+" · comando vacío sin etiqueta");
+            if(hadProvisional)lines.add("- "+name+" · PLACEHOLDER %ROM%");
+            for(Element command:current){
                 boolean exact=false, label=false;for(Element c:old){if(c.getAttribute("label").equals(command.getAttribute("label"))){label=true;if(c.getTextContent().equals(command.getTextContent()))exact=true;}}
                 if(!exact)lines.add((label?"~ ":"+ ")+name+" · "+command.getAttribute("label")+"\n    "+command.getTextContent());
             }

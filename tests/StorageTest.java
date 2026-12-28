@@ -13,6 +13,19 @@ public class StorageTest {
     try(FileOutputStream file=new FileOutputStream(zip.toFile())){Storage.writeZip(a,file);file.getFD().sync();}
     Config b=Storage.readZip(Files.newInputStream(zip));
     check(a.rules.equals(b.rules)&&a.systems.equals(b.systems),"ZIP de copia conserva bytes de los dos XML");
+    Config damaged=new Config(a.rules,"<systemList><system><name>ags</name><command label='A'/><command label='B'/></system></systemList>");
+    Config partial=damaged.replaceCommand("ags",1,"B","launch-b %ROM%",false);
+    try(FileOutputStream file=new FileOutputStream(zip.toFile())){Storage.writeZip(partial,file);}
+    Config resumed=Storage.readZipUnchecked(Files.newInputStream(zip));
+    check(resumed.systems.equals(partial.systems)&&resumed.rules.equals(partial.rules)
+        &&resumed.validate().problems.get(0).index==0,"El borrador conserva la reparación y el error pendiente al reabrir");
+    boolean partialRejected=false;
+    try{Storage.readZip(Files.newInputStream(zip));}catch(IOException e){partialRejected=e.getMessage().contains("Comando vacío: ags");}
+    check(partialRejected,"La lectura validada no acepta un borrador incompleto");
+    Config completed=resumed.replaceCommand("ags",0,"A","launch-a %ROM%",false);
+    try(FileOutputStream file=new FileOutputStream(zip.toFile())){Storage.writeZip(completed,file);}
+    check(Storage.readZip(Files.newInputStream(zip)).commandsFor("ags").equals(Arrays.asList("A\nlaunch-a %ROM%","B\nlaunch-b %ROM%")),
+        "Se puede continuar la reparación tras reabrir sin perder la orden corregida");
     Config invalid=new Config(a.rules,"<systemList>");
     try(FileOutputStream file=new FileOutputStream(zip.toFile())){Storage.writeZip(invalid,file);file.getFD().sync();}
     check(Storage.readZipUnchecked(Files.newInputStream(zip)).systems.equals(invalid.systems),"Copia de recuperación conserva original inválido");

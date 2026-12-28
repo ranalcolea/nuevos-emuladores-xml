@@ -1,7 +1,15 @@
-# RetroXML · ES-DE (edición genérica 1.18)
+# RetroXML · ES-DE (edición genérica 1.19)
 
 Gestor independiente para configuraciones Android de ES-DE. Interfaz retro, sin personalizaciones ni cuentas preconfiguradas.
-[APK compilada](apk/RetroXML-Generico-1.18.apk). Android 8 o posterior. Paquete `com.retroxml.manager.generic`, firma de pruebas propia de la edición genérica.
+[APK anterior de la versión 1.18](apk/RetroXML-Generico-1.18.apk). Android 8 o posterior. Paquete `com.retroxml.manager.generic`, firma de pruebas propia de la edición genérica.
+
+## Reparación guiada en 1.19
+
+En **Editar → Revisar errores y avisos**, toca un error para abrir el comando afectado. El número indica su posición dentro del sistema, incluso si se repite la etiqueta. Si hay sistemas duplicados, contenido XML especial o errores de reglas, se abre el archivo correspondiente en el bloque de texto que contiene la línea indicada.
+
+Si quedan errores al corregir un comando, confirma el avance para guardarlo en el borrador local. La lista se actualiza después de cada corrección parcial. Los dos XML deben ser válidos antes de aplicarlos a ES-DE.
+
+**Comparar con originales ES-DE** identifica las retiradas con un signo menos. Puedes revisarlas y cancelar antes de aplicar cambios al borrador.
 
 ## Cómo usarlo
 1. **Abrir mis archivos XML:** elige los dos XML por separado, la carpeta que los contiene, una copia ZIP o una fuente. Si contienen errores puedes abrirlos como borrador para repararlos, previa confirmación. Al abrirlos se muestra Editar con la revisión y la comparación oficial. Elige la carpeta `ES-DE/custom_systems` desde el selector Android. Si eliges la carpeta principal y existe la subcarpeta, te propone abrirla; el destino exacto se muestra antes de crear o guardar. Si no existen los XML, puedes inicializarlos con el borrador tras confirmar en la carpeta correcta.
@@ -18,4 +26,4 @@ Proyecto Gradle Android estándar (AGP 9.1.1 / Gradle 9.3.1 / compileSdk 37) y s
 ## Créditos
 ES-DE Frontend: https://es-de.org/ y https://gitlab.com/es-de/emulationstation-de. Logo `resources/graphics/window_icon_256.png` y catálogo inicial `resources/systems/android/es_find_rules.xml` y `es_systems.xml` de ES-DE, licencia en NOTICE-ES-DE.txt. RetroXML no es una aplicación oficial de ES-DE.
 
-Validación: 122 pruebas JVM y 83 pruebas Android simuladas (205 aprobadas). Comparación real con los XML oficiales y personales comprobada; falta repetir el uso en un teléfono físico. [Detalles](PRUEBAS.md).
+[Historial de pruebas de las versiones anteriores](PRUEBAS.md).

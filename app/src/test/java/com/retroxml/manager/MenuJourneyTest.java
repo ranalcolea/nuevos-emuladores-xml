@@ -409,6 +409,55 @@ public class MenuJourneyTest {
         click("Añadir sistema");has("NUEVO SISTEMA");has("Crear y detectar emulador");editor(a.getWindow().getDecorView()).setText("Consola de prueba");has("Comando inicial (editable)");
         click("Cancelar");ShadowAlertDialog.getLatestAlertDialog().getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();has("Editar configuración");
     }
+    @Test public void guidedCommandRepairPersistsOnlyConfirmedProgress()throws Exception{
+        java.lang.reflect.Field field=MainActivity.class.getDeclaredField("work");field.setAccessible(true);
+        com.retroxml.manager.Config original=new com.retroxml.manager.Config("<ruleList/>",
+            "<systemList><system><name>ags</name><command label='A'/><command label='Propio'>launch %ROM%</command><command label='B'/></system></systemList>");
+        field.set(a,original);
+        java.io.File file=new java.io.File(a.getFilesDir(),"draft.zip");
+        try(java.io.FileOutputStream out=new java.io.FileOutputStream(file)){Storage.writeZip(original,out);}
+        click("Editar");click("Revisar errores y avisos");option(1);has("EDITAR COMANDO");
+        java.util.List<EditText> inputs=new java.util.ArrayList<>();fields(a.getWindow().getDecorView(),inputs);
+        assertEquals("B",inputs.get(0).getText().toString());
+        inputs.get(1).setText("launch-b %ROM%");click("Aceptar cambios");
+        AlertDialog confirm=ShadowAlertDialog.getLatestAlertDialog();
+        assertEquals("Guardar corrección parcial",String.valueOf(org.robolectric.Shadows.shadowOf(confirm).getTitle()));
+        confirm.getButton(DialogInterface.BUTTON_NEGATIVE).performClick();idle();
+        assertSame(original,field.get(a));assertEquals(original.systems,Storage.readZipUnchecked(new java.io.FileInputStream(file)).systems);
+        click("Aceptar cambios");ShadowAlertDialog.getLatestAlertDialog().getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();
+        com.retroxml.manager.Config partial=Storage.readZipUnchecked(new java.io.FileInputStream(file));
+        assertEquals(1,partial.validate().errors.size());
+        assertEquals(java.util.Arrays.asList("A\n","Propio\nlaunch %ROM%","B\nlaunch-b %ROM%"),partial.commandsFor("ags"));
+        try{
+            new Storage(a).commit(android.net.Uri.parse("content://example.invalid/tree/draft"),original,partial);
+            fail("No debe escribir el borrador pendiente");
+        }catch(java.io.IOException expected){assertTrue(expected.getMessage().contains("Comando vacío: ags"));}
+        assertEquals(2,ShadowAlertDialog.getLatestAlertDialog().getListView().getAdapter().getCount());
+        option(0);inputs.clear();fields(a.getWindow().getDecorView(),inputs);
+        assertEquals("A",inputs.get(0).getText().toString());
+        inputs.get(1).setText("launch-a %ROM%");click("Aceptar cambios");has("Editar configuración");
+        assertEquals(java.util.Arrays.asList("A\nlaunch-a %ROM%","Propio\nlaunch %ROM%","B\nlaunch-b %ROM%"),
+            Storage.readZip(new java.io.FileInputStream(file)).commandsFor("ags"));
+    }
+    @Test public void guidedRepairOpensComplexCommandAsXml()throws Exception{
+        String xml="<systemList><system><name>ags</name>\n<command><!-- revisar --></command></system></systemList>";
+        java.lang.reflect.Field field=MainActivity.class.getDeclaredField("work");field.setAccessible(true);
+        field.set(a,new com.retroxml.manager.Config("<ruleList/>",xml));
+        click("Editar");click("Revisar errores y avisos");option(0);has("es_systems.xml");
+        has("Línea 2 · Comando vacío: ags · comando 1 (sin etiqueta)");
+        assertEquals(xml,xmlText());click("Cancelar");has("Editar configuración");
+    }
+    @Test public void officialPreviewListsTheOnlyRemovalWithoutApplyingIt()throws Exception{
+        java.lang.reflect.Field field=MainActivity.class.getDeclaredField("work");field.setAccessible(true);
+        com.retroxml.manager.Config catalog=(com.retroxml.manager.Config)field.get(a);
+        com.retroxml.manager.Config custom=catalog.addManualCommand("ags","Propio","launch %ROM%");
+        int pos=custom.systems.indexOf("<command",custom.systems.indexOf("<name>ags</name>"));
+        com.retroxml.manager.Config before=new com.retroxml.manager.Config(custom.rules,
+            custom.systems.substring(0,pos)+"<command/>"+custom.systems.substring(pos));
+        field.set(a,before);click("Editar");click("Comparar con originales ES-DE");has("Aplicar cambios oficiales");
+        assertEquals("- ags · comando vacío sin etiqueta",xmlText());
+        click("Cancelar");has("Editar configuración");assertSame(before,field.get(a));
+    }
     @Test public void partialCorrectionOfSameInvalidXmlIsKept()throws Exception{
         java.lang.reflect.Field field=MainActivity.class.getDeclaredField("work");field.setAccessible(true);
         field.set(a,new com.retroxml.manager.Config("<ruleList/>","<systemList><system><name>a</name><command></command><command></command></system></systemList>"));
