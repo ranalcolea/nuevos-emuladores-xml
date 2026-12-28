@@ -18,9 +18,9 @@ import java.util.regex.*;
 
 public class MainActivity extends Activity {
     private static final int BG=0xff0b0d1c,CARD=0xff151a30,TEAL=0xff4cf9cc,PINK=0xffea60c6,GOLD=0xfff4d268,TEXT=0xfff1f3fc,MUTED=0xffa4afce;
-    private static final int FOLDER=10,IMPORT=11,EXPORT=12,ROM=13;
+    private static final int FOLDER=10,IMPORT=11,EXPORT=12,ROM=13,IMPORT_RULES=14,IMPORT_SYSTEMS=15;
     private LinearLayout root,body,bar; private ScrollView scroll;
-    private Config work,base;private Uri directory,testRom;private String folderLabel="";private Storage storage;private Detector detector;
+    private Config work,base;private boolean choosingSystems,saveFolderPending;private Uri directory,testRom;private String folderLabel="";private Storage storage;private Detector detector;
     private String pendingExportName="",pendingExportHash="";private Bundle pendingRomWizard,pendingLaunchWizard;private AlertDialog launchDialog;private Detector.App currentApp;private Detector.Candidate currentCandidate;
     private String currentPage="Inicio",testState="Pendiente · no probado",testRomDisplay="";
     private EditText ruleField,labelField,cmdField,rawPath;private TextView testLabel;
@@ -46,7 +46,7 @@ public class MainActivity extends Activity {
             }
             if(directory!=null&&base!=null&&getPreferences(0).getString("baseHash","").isEmpty())rememberFolder(directory,folderLabel,base);
         }catch(Exception e){error(e);}
-        if(state!=null){pendingExportName=state.getString("exportName","");pendingExportHash=state.getString("exportHash","");}
+        if(state!=null){choosingSystems=state.getBoolean("choosingSystems");saveFolderPending=state.getBoolean("saveFolderPending");pendingExportName=state.getString("exportName","");pendingExportHash=state.getString("exportHash","");}
         render(pendingExportName.isEmpty()?"Inicio":"Copias");
         if(state!=null&&pendingExportName.isEmpty()){
             Bundle romState=state.getBundle("romWizard"),launchState=state.getBundle("launchWizard");
@@ -56,6 +56,7 @@ public class MainActivity extends Activity {
     }
     @Override protected void onSaveInstanceState(Bundle state){
         super.onSaveInstanceState(state);
+        state.putBoolean("choosingSystems",choosingSystems);state.putBoolean("saveFolderPending",saveFolderPending);
         if(!pendingExportName.isEmpty()){state.putString("exportName",pendingExportName);state.putString("exportHash",pendingExportHash);}
         if(pendingRomWizard!=null)state.putBundle("romWizard",new Bundle(pendingRomWizard));
         if(pendingLaunchWizard!=null)state.putBundle("launchWizard",new Bundle(pendingLaunchWizard));
@@ -83,9 +84,9 @@ public class MainActivity extends Activity {
         if(pair.ok()){draft(next,"XML editado");render("Editar");msg("Cambios validados y guardados como borrador");return;}
         Config.Report own=next.validateDocument(rules),other=next.validateDocument(!rules);
         // Repair a pair of damaged files one at a time, without permitting an invalid ES-DE write.
-        if(own.ok()&&!other.ok()&&!work.validate().ok()){
-            confirm("Guardar corrección parcial","Este XML ya es válido. El otro todavía contiene errores. Se guardará solo un borrador local; no podrás aplicarlo a ES-DE hasta corregir ambos.\n\n"+other.detail(),()->{
-                try{saveLocal("draft.zip",next);work=next;activeSource="Borrador pendiente de corregir";render("Editar");msg("Corrige el otro XML");}catch(Exception e){error(e);}
+        if(!work.validate().ok()){
+            confirm("Guardar corrección parcial","Se conservará este avance como borrador local. No podrás aplicar los XML a ES-DE hasta corregir todos los errores.\n\n"+pair.detail(),()->{
+                try{if(next.rules.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>Config.LIMIT||next.systems.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>Config.LIMIT)throw new IOException("XML demasiado grande");saveLocal("draft.zip",next);work=next;activeSource="Borrador pendiente de corregir";render("Editar");msg("Corrección parcial guardada");}catch(Exception e){error(e);}
             });return;
         }
         throw new IOException(pair.detail());
@@ -121,16 +122,16 @@ public class MainActivity extends Activity {
         root.setOnApplyWindowInsetsListener((v,in)->{v.setPadding(0,in.getSystemWindowInsetTop(),0,in.getSystemWindowInsetBottom());return in;});
         LinearLayout banner=new LinearLayout(this);banner.setGravity(Gravity.CENTER_VERTICAL);banner.setPadding(dp(16),dp(12),dp(16),dp(12));banner.setBackground(box(0xff171831,0,0));root.addView(banner,new LinearLayout.LayoutParams(-1,-2));
         ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.esde_logo);logo.setContentDescription("Logo ES-DE");banner.addView(logo,new LinearLayout.LayoutParams(dp(54),dp(54)));
-        LinearLayout title=new LinearLayout(this);title.setOrientation(1);title.setPadding(dp(12),0,0,0);title.addView(text("RETRO XML",24,PINK,true));title.addView(text("ES-DE · 1.17",12,TEAL,true));banner.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        LinearLayout title=new LinearLayout(this);title.setOrientation(1);title.setPadding(dp(12),0,0,0);title.addView(text("RETRO XML",24,PINK,true));title.addView(text("ES-DE · 1.18",12,TEAL,true));banner.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         bar=new LinearLayout(this);bar.setPadding(dp(7),dp(7),dp(7),dp(7));
         for(String p:new String[]{"Inicio","Detectar","Editar","Copias"}){TextView b=text(p.equals("Detectar")?"Emuladores":p,12,p.equals(page)?TEAL:MUTED,true);b.setGravity(Gravity.CENTER);b.setMinHeight(dp(45));b.setBackground(box(p.equals(page)?0xff24354b:CARD,p.equals(page)?TEAL:0xff35405e,7));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(45),1);lp.setMargins(dp(2),0,dp(2),0);bar.addView(b,lp);b.setOnClickListener(v->navigate(p));}
         root.addView(bar,new LinearLayout.LayoutParams(-1,-2));scroll=new ScrollView(this);scroll.setFillViewport(true);body=new LinearLayout(this);body.setOrientation(1);body.setPadding(dp(15),dp(10),dp(15),dp(24));scroll.addView(body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));setContentView(root);root.requestApplyInsets();
         if(work==null){button(body,"Cargar carpeta",TEAL,this::chooseFolder);return;}
-        switch(page){case "Detectar":detectPage();break;case "Editar":editPage();break;case "Copias":backupPage();break;default:homePage();break;}
+        switch(page){case "Detectar":detectPage();break;case "Editar":editPage();break;case "Copias":backupPage();break;case "Inicio":homePage();break;default:break;}
     }
     private void navigate(String page){if(page.equals(currentPage))return;if(page.equals("Detectar")&&!currentPage.equals("Asistente"))preferredSystem="";if(editGuard.getAsBoolean())confirm("Salir sin aceptar","Los cambios de este formulario no se guardarán.",()->render(page));else render(page);}
     @Override public void onBackPressed(){
-        switch(currentPage){case "Inicio":super.onBackPressed();break;case "Asistente":navigate("Detectar");break;case "Fuentes":navigate("Inicio");break;case "Editar XML":case "Regla":case "Comando":case "Sistema":navigate("Editar");break;default:navigate("Inicio");break;}
+        switch(currentPage){case "Inicio":super.onBackPressed();break;case "Asistente":navigate("Detectar");break;case "Fuentes":navigate("Inicio");break;case "Comparar":navigate("Editar");break;case "Editar XML":case "Regla":case "Comando":case "Sistema":navigate("Editar");break;default:navigate("Inicio");break;}
     }
     private void homePage(){
         heading("Tu configuración ES-DE","Elige la carpeta, añade emuladores y guarda los cambios.");
@@ -143,17 +144,36 @@ public class MainActivity extends Activity {
             c.addView(text(r.ok()?r.summary():"Hay errores en los XML. Revisa Editar → Herramientas.",13,r.ok()?MUTED:GOLD,false));
             if(directory!=null)c.addView(text(base==null?"Recarga la carpeta antes de guardar":storage.same(base,work)?"Sin cambios pendientes":"Cambios pendientes de guardar",14,GOLD,false));
         }
+        button(body,"Abrir mis archivos XML",TEAL,this::openPersonalFiles);
+        button(body,"Añadir sistema",PINK,this::newSystem);
         button(body,"2. Emuladores instalados",TEAL,()->navigate("Detectar"));
-        button(body,"3. Guardar cambios",TEAL,()->{if(directory==null)chooseFolder();else saveToFolder();});
+        button(body,"3. Guardar cambios",TEAL,()->{if(directory==null)chooseSaveFolder();else saveToFolder();});
         button(body,"Abrir otra configuración",PINK,this::openConfigMenu);
         if(storage.pending())button(body,"Recuperar escritura interrumpida",GOLD,this::recover);
     }
+    private File pendingRules(){return new File(getFilesDir(),"pending-import-rules.xml");}
+    private void openPersonalFiles(){
+        new AlertDialog.Builder(this).setTitle("Abrir mis archivos XML").setItems(
+            new String[]{"Carpeta con los dos XML","Elegir los dos XML por separado","Abrir copia ZIP","GitHub u otra fuente"},(d,w)->{
+                if(w==0)chooseFolder();else if(w==1){choosingSystems=false;pendingRules().delete();infoPickRules();}
+                else if(w==2)pick(IMPORT,"application/zip");else downloadDialog();
+            }).setNegativeButton("Cancelar",null).show();
+    }
+    private void infoPickRules(){new AlertDialog.Builder(this).setTitle("1 de 2 · es_find_rules.xml")
+        .setMessage("Selecciona primero el archivo de reglas. Después se abrirá el selector de sistemas. No se modificará ninguno de tus archivos.")
+        .setPositiveButton("Elegir reglas",(d,w)->pick(IMPORT_RULES,"*/*")).setNegativeButton("Cancelar",null).show();}
     private void openConfigMenu(){
         new AlertDialog.Builder(this).setTitle("Abrir configuración").setItems(new String[]{"Fuentes y repositorios","Abrir ZIP","Recargar carpeta ES-DE"},(d,w)->{
             if(w==0)downloadDialog();else if(w==1)pick(IMPORT,"application/zip");else if(directory==null)chooseFolder();else confirm("Recargar","Descartar el borrador y leer los archivos actuales.",()->loadFolder(directory));
         }).setNegativeButton("Cancelar",null).show();
     }
-    private void chooseFolder(){
+    private void chooseFolder(){chooseFolder(false);}
+    private void chooseSaveFolder(){
+        if(!work.validate().ok()){render("Editar");validationMenu();return;}
+        chooseFolder(true);
+    }
+    private void chooseFolder(boolean saving){
+        saveFolderPending=saving;
         if(storage.pending()){msg("Recupera primero la operación interrumpida.");return;}
         Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
         if(directory!=null)try{i.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI,android.provider.DocumentsContract.buildDocumentUriUsingTree(directory,Storage.folderId(directory)));}catch(Exception ignored){}
@@ -173,8 +193,9 @@ public class MainActivity extends Activity {
     }
     private void openFolder(Storage.FolderInfo info){
         Uri uri=info.target;
-        if(info.count==1){info("Carpeta incompleta","Destino: "+info.description+"\nHay solo uno de los dos XML. No se sobrescribirá. Selecciona la carpeta correcta o copia el otro XML desde tu respaldo.");return;}
+        if(info.count==1){saveFolderPending=false;info("Carpeta incompleta","Destino: "+info.description+"\nHay solo uno de los dos XML. No se sobrescribirá. Selecciona la carpeta correcta o copia el otro XML desde tu respaldo.");return;}
         if(info.count==0){
+            saveFolderPending=false;
             if(!info.mayInitialize()){new AlertDialog.Builder(this).setTitle("Elige la subcarpeta correcta")
                 .setMessage("Destino: "+info.description+"\nNo inicialices la carpeta principal de ES-DE. Crea o selecciona su carpeta custom_systems.")
                 .setPositiveButton("Elegir carpeta",(d,w)->chooseFolder()).setNegativeButton("Cancelar",null).show();return;}
@@ -183,7 +204,14 @@ public class MainActivity extends Activity {
             new AlertDialog.Builder(this).setTitle("Crear configuración").setMessage(message).setPositiveButton("Crear aquí",(d,w)->async("Creando configuración",()->storage.initialize(uri,next),c->bindFolder(uri,info.description,c)))
                 .setNeutralButton("Elegir otra carpeta",(d,w)->chooseFolder()).setNegativeButton("Cancelar",null).show();return;
         }
+        boolean saving=saveFolderPending;saveFolderPending=false;
         async("Leyendo XML",()->storage.load(uri),c->{
+            if(saving){
+                // Attach the selected destination as the base, without replacing the open draft.
+                saveLocal("base.zip",c);saveLocal("draft.zip",work);rememberFolder(uri,info.description,c);
+                base=c;directory=uri;folderLabel=info.description;
+                saveToFolder();return;
+            }
             if(work!=null&&!storage.same(work,c)){
                 new AlertDialog.Builder(this).setTitle("Vincular carpeta").setMessage("Destino: "+info.description+"\n\nLos XML de la carpeta difieren del borrador. Puedes abrirlos o conservarlos y añadir las configuraciones que falten. Se conserva copia del borrador anterior.").setPositiveButton("Abrir archivos",(d,w)->{try{storage.snapshot(work);bindFolder(uri,info.description,c);}catch(Exception e){error(e);}}).setNeutralButton("Fusionar borrador",(d,w)->{try{Config.Merge m=c.merge(work);confirm("Fusionar",m.summary()+"\nNo se guardará hasta confirmar Guardar.",()->{try{storage.snapshot(work);bindFolder(uri,info.description,c);draft(m.config,"Carpeta y borrador fusionados");render("Inicio");}catch(Exception e){error(e);}});}catch(Exception e){error(e);}}).setNegativeButton("Cancelar",null).show();
             }else bindFolder(uri,info.description,c);
@@ -194,12 +222,12 @@ public class MainActivity extends Activity {
         saveLocal("base.zip",c);saveLocal("draft.zip",c);rememberFolder(uri,description,c);
         directory=uri;folderLabel=description;base=c;work=c;activeSource="Carpeta ES-DE";
         if(c.validate().ok()&&c.emptySystems()>0)draft(c,"Bloques vacíos limpiados en el borrador");
-        else if(!c.validate().ok())info("Revisar XML",c.validate().detail());
-        render("Inicio");
+        else if(!c.validate().ok()){render("Editar");validationMenu();return;}
+        render("Editar");
     }
     private void saveToFolder(){
         if(storage.pending()){recover();return;}if(directory==null){msg("Selecciona la carpeta ES-DE. También puedes exportar el ZIP.");return;}if(base==null){msg("Recarga los archivos antes de guardar.");return;}
-        if(!work.validate().ok()){info("Revisa el XML",work.validate().detail());return;}if(storage.same(base,work)){msg("No hay cambios pendientes.");return;}
+        if(!work.validate().ok()){render("Editar");validationMenu();return;}if(storage.same(base,work)){msg("No hay cambios pendientes.");return;}
         Config from=base,to=work;Uri dir=directory;String description=folderLabel;
         confirm("Guardar los dos XML","Destino: "+description+"\nSe verificará que no hayan cambiado y se guardará una copia de seguridad antes de escribir.\n\n"+to.validate().summary(),()->async("Guardando",()->storage.commit(dir,from,to),f->{
             try{saveLocal("base.zip",to);saveLocal("draft.zip",to);rememberFolder(dir,description,to);base=to;}
@@ -510,60 +538,122 @@ public class MainActivity extends Activity {
     }
     private void editPage(){
         heading("Editar configuración","Elige qué quieres modificar. Guarda al terminar.");
+        Config.Report report=work.validate();
+        LinearLayout review=card(body);
+        review.addView(text(report.ok()?"XML válidos · "+report.systems+" sistemas":report.errors.size()+" errores por corregir",17,report.ok()?TEAL:GOLD,true));
+        review.addView(text("Solo se modifica el borrador hasta guardar.",13,MUTED,false));
+        button(review,"Revisar errores y avisos",GOLD,this::validationMenu);
+        button(review,"Comparar con originales ES-DE",TEAL,this::completeOfficial);
+        button(body,"Añadir sistema",TEAL,this::newSystem);
         button(body,"Sistemas y consolas",TEAL,this::manageSystems);
-        button(body,"Nuevo sistema",TEAL,this::newSystem);
         button(body,"Reglas de emuladores",PINK,this::rulesMenu);
         button(body,"Editar archivos XML",PINK,this::xmlMenu);
         button(body,"Herramientas",GOLD,this::toolsMenu);
+        button(body,"3. Guardar cambios",TEAL,()->{if(directory==null)chooseSaveFolder();else saveToFolder();});
     }
     private void rulesMenu(){new AlertDialog.Builder(this).setTitle("Reglas de emuladores").setItems(new String[]{"Buscar y editar","Nueva regla manual"},(d,w)->{if(w==0)catalogSearch();else newRule();}).setNegativeButton("Cancelar",null).show();}
     private void xmlMenu(){new AlertDialog.Builder(this).setTitle("Editar archivo").setItems(new String[]{"es_find_rules.xml","es_systems.xml"},(d,w)->rawEdit(w==0)).setNegativeButton("Cancelar",null).show();}
     private void toolsMenu(){
         new AlertDialog.Builder(this).setTitle("Herramientas").setItems(new String[]{"Validar XML","Limpiar bloques vacíos","Modo de RetroArch (SAF o normal)","Completar desde el catálogo oficial"},(d,w)->{
-            if(w==0)info("Validación",work.validate().detail());
+            if(w==0)validationMenu();
             else if(w==1)try{int n=work.emptySystems();if(n==0){msg("No hay bloques vacíos");return;}confirm("Limpiar XML","Se eliminarán "+n+" bloques completamente vacíos.",()->{try{draft(work.cleanEmptySystems(),"XML limpiado");render("Editar");}catch(Exception e){error(e);}});}catch(Exception e){error(e);}
             else if(w==3)completeOfficial();
             else new AlertDialog.Builder(this).setTitle("Modo RetroArch").setItems(new String[]{"SAF","Normal"},(d2,i)->confirm("Cambiar modo","Solo se adaptarán los valores ROM de RetroArch.",()->{try{draft(work.profile(i==0),"Modo RetroArch actualizado");render("Editar");}catch(Exception e){error(e);}})).setNegativeButton("Cancelar",null).show();
         }).setNegativeButton("Cancelar",null).show();
     }
+    private void validationMenu(){
+        Config.Report report=work.validate();
+        new AlertDialog.Builder(this).setTitle("Validación de los XML")
+            .setMessage(report.detail()).setPositiveButton("Editar sistemas",(d,w)->rawEdit(false,firstErrorLine(false)))
+            .setNeutralButton("Editar reglas",(d,w)->rawEdit(true,firstErrorLine(true))).setNegativeButton("Cerrar",null).show();
+    }
+    private int firstErrorLine(boolean rules){
+        Config.Report report=work.validateDocument(rules);
+        for(String error:report.errors){Matcher m=Pattern.compile("línea (\\d+)").matcher(error);if(m.find())try{return Integer.parseInt(m.group(1));}catch(Exception ignored){}
+            int colon=error.indexOf(": ");if(colon<0)continue;String key=error.substring(colon+2).split(" · ",2)[0].trim();
+            if(key.isEmpty())continue;String xml=rules?work.rules:work.systems;
+            String target=rules?"name=\""+key+"\"":"<name>"+key+"</name>";
+            int offset=xml.indexOf(target);if(offset<0&&rules)offset=xml.indexOf("name='"+key+"'");
+            if(offset>=0){int line=1;for(int j=0;j<offset;j++){char ch=xml.charAt(j);if(ch=='\n'||(ch=='\r'&&(j+1==xml.length()||xml.charAt(j+1)!='\n')))line++;}return line;}
+        }
+        return 1;
+    }
     private void completeOfficial(){
         try{
             Config official=new Config(Config.read(getAssets().open("catalog/es_find_rules.xml")),Config.read(getAssets().open("catalog/es_systems.xml")));
             Config.Merge completed=work.completeOfficial(official);
-            if(storage.same(work,completed.config)){msg("Todos los originales ya están incluidos");return;}
-            confirm("Completar catálogo oficial",completed.summary()+"\nSe conservan los sistemas, reglas, comandos y etiquetas personalizados. Se guardará una copia del borrador anterior. Los archivos de ES-DE no cambian hasta pulsar Guardar cambios.",()->{
-                try{storage.snapshot(work);draft(completed.config,"Originales oficiales añadidos");render("Editar");}catch(Exception e){error(e);}
+            boolean unchanged=storage.same(work,completed.config);
+            String diff=work.officialDiff(completed.config,official);
+            render("Comparar");scroll.removeView(body);root.removeView(scroll);body.removeAllViews();body.setPadding(dp(10),dp(6),dp(10),dp(6));
+            root.addView(body,new LinearLayout.LayoutParams(-1,0,1));heading("Comparar con ES-DE",completed.summary()+"\n+ Añadido · ~ Completado · = Conservado");
+            // Render individual rows, never put a complete large XML or diff into one TextView.
+            body.addView(text("Compara con el catálogo oficial incluido. No se sustituye ningún comando personalizado.",14,MUTED,false));
+            if(!unchanged)button(body,"Aplicar cambios oficiales",TEAL,()->confirm("Completar catálogo oficial",completed.summary()+"\nSe conservará una copia del borrador anterior.",()->{
+                try{storage.snapshot(work);if(completed.config.validate().ok())draft(completed.config,"Originales oficiales añadidos");else{saveLocal("draft.zip",completed.config);work=completed.config;activeSource="Originales añadidos · pendiente de reparar";}render("Editar");}catch(Exception e){error(e);}
+            }));
+            if(unchanged)body.addView(text("No hay originales pendientes de añadir.",14,TEAL,false));
+            button(body,"Cancelar",MUTED,()->navigate("Editar"));
+            ListView changes=new ListView(this);String[] lines=diff.split("\\n");
+            changes.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_list_item_1,lines){
+                @Override public View getView(int i,View recycled,ViewGroup parent){String line=getItem(i);TextView row=recycled instanceof TextView?(TextView)recycled:text("",13,MUTED,false);row.setText(line);row.setTextColor(line.startsWith("+")?TEAL:line.startsWith("~")?GOLD:MUTED);row.setPadding(0,dp(5),0,dp(5));return row;}
             });
+            body.addView(changes,new LinearLayout.LayoutParams(-1,0,1));
         }catch(Exception e){error(e);}
     }
-    private void rawEdit(boolean rules){
+    private void rawEdit(boolean rules){rawEdit(rules,1);}
+    private void rawEdit(boolean rules,int line){
         render("Editar XML");
-        // A single, bounded viewport. The EditText itself scrolls, so nested scroll
-        // containers never fight the text cursor or selection gestures.
-        scroll.removeView(body);root.removeView(scroll);body.removeAllViews();
-        body.setPadding(dp(10),dp(6),dp(10),dp(6));
+        scroll.removeView(body);root.removeView(scroll);body.removeAllViews();body.setPadding(dp(10),dp(6),dp(10),dp(6));
         root.addView(body,new LinearLayout.LayoutParams(-1,0,1));
         String initial=rules?work.rules:work.systems;
+        XmlPages chunks=new XmlPages(initial);
         body.addView(text(rules?Config.RULES:Config.SYSTEMS,18,TEAL,true));
-        EditText ed=new EditText(this);
-        ed.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        ed.setTextColor(TEXT);ed.setTextSize(13);ed.setTypeface(Typeface.MONOSPACE);
-        ed.setGravity(Gravity.TOP|Gravity.START);ed.setSingleLine(false);
-        ed.setHorizontallyScrolling(false);ed.setVerticalScrollBarEnabled(true);
-        ed.setScrollbarFadingEnabled(false);ed.setPadding(dp(9),dp(8),dp(9),dp(8));
-        ed.setBackground(box(0xff101529,0xff3d4968,8));
-        // Avoid handing a multi-megabyte editable buffer to Android's view-state parcel.
-        ed.setSaveEnabled(false);ed.setText(initial);ed.setSelection(0);
-        body.addView(ed,new LinearLayout.LayoutParams(-1,0,1));
+        body.addView(text("Desliza todo el XML. Toca una parte del texto para editarla.",12,MUTED,false));
+        ListView list=new ListView(this);list.setDividerHeight(dp(1));list.setSaveEnabled(false);
+        BaseAdapter adapter=new BaseAdapter(){
+            public int getCount(){return chunks.size();}
+            public Object getItem(int i){return chunks.page(i);}
+            public long getItemId(int i){return i;}
+            public View getView(int i,View recycled,ViewGroup parent){
+                TextView v=recycled instanceof TextView?(TextView)recycled:text("",13,TEXT,false);
+                v.setTypeface(Typeface.MONOSPACE);v.setText(chunks.page(i));v.setPadding(dp(6),dp(3),dp(6),dp(3));return v;
+            }
+        };
+        list.setAdapter(adapter);
+        list.setOnItemClickListener((parent,v,pos,id)->editXmlChunk(chunks,pos,adapter,list));
+        body.addView(list,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout actions=new LinearLayout(this);actions.setOrientation(0);body.addView(actions);
-        LinearLayout left=new LinearLayout(this),right=new LinearLayout(this);
-        actions.addView(left,new LinearLayout.LayoutParams(0,-2,1));actions.addView(right,new LinearLayout.LayoutParams(0,-2,1));
+        LinearLayout left=new LinearLayout(this),right=new LinearLayout(this),center=new LinearLayout(this);
+        actions.addView(left,new LinearLayout.LayoutParams(0,-2,1));actions.addView(center,new LinearLayout.LayoutParams(0,-2,1));actions.addView(right,new LinearLayout.LayoutParams(0,-2,1));
         button(left,"Cancelar",MUTED,()->navigate("Editar"));
-        button(right,"Aceptar cambios",TEAL,()->{try{acceptRaw(rules,ed.getText().toString());}catch(Exception e){error(e);}});
-        editGuard=()->!initial.contentEquals(ed.getText());
-        // Keep the keyboard closed until the user chooses the insertion point.
-        body.setFocusableInTouchMode(true);body.requestFocus();
+        button(center,"Buscar",GOLD,()->{
+            EditText input=new EditText(this);input.setSingleLine(true);input.setHint("Texto o número de línea");
+            new AlertDialog.Builder(this).setTitle("Buscar en XML").setView(input).setNegativeButton("Cancelar",null).setPositiveButton("Buscar",(d,w)->{
+                String term=input.getText().toString().trim();if(term.isEmpty())return;
+                try{int n=Integer.parseInt(term);if(n>0){list.setSelection(chunks.chunkForLine(n));return;}}catch(NumberFormatException ignored){}
+                int i=chunks.find(term);if(i<0)msg("No se encontró el texto");else list.setSelection(i);
+            }).show();
+        });
+        button(right,"Aceptar cambios",TEAL,()->{try{acceptRaw(rules,chunks.join());}catch(Exception e){error(e);}});
+        editGuard=()->!initial.equals(chunks.join());
+        if(line>1)list.setSelection(chunks.chunkForLine(line));
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+    }
+    private void editXmlChunk(XmlPages chunks,int pos,BaseAdapter adapter,ListView list){
+        EditText ed=new EditText(this);ed.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        ed.setTypeface(Typeface.MONOSPACE);ed.setTextSize(13);ed.setGravity(Gravity.TOP|Gravity.START);ed.setMaxLines(12);ed.setMinLines(4);
+        ed.setSaveEnabled(false);ed.setText(chunks.page(pos));ed.setSelection(0);
+        ed.setFilters(new android.text.InputFilter[]{(src,start,end,dest,dstart,dend)->{
+            if(dest.length()-(dend-dstart)+(end-start)>64000){msg("Pega un fragmento inferior a 64.000 caracteres o abre el XML completo como archivo.");return dest.subSequence(dstart,dend);}
+            return null;
+        }});
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Editar texto XML").setView(ed).setNegativeButton("Cancelar",null).setPositiveButton("Aplicar texto",null).create();
+        dialog.show();dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener(v->{
+            String replacement=ed.getText().toString();
+            if(chunks.join().length()-chunks.page(pos).length()+replacement.length()>Config.LIMIT){msg("XML demasiado grande");return;}
+            chunks.replace(pos,replacement);adapter.notifyDataSetChanged();list.setSelection(pos);dialog.dismiss();
+        });
+        dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
     }
     private void catalogSearch(){try{
         Map<String,List<String>> rules=work.emulatorEntries();EditText q=new EditText(this);q.setHint("Nombre o paquete");new AlertDialog.Builder(this).setTitle("Buscar emulador").setView(q).setPositiveButton("Buscar",(d,w)->{List<String> ids=new ArrayList<>();String f=q.getText().toString().toLowerCase(Locale.ROOT);for(Map.Entry<String,List<String>> e:rules.entrySet())if((e.getKey()+" "+e.getValue()).toLowerCase(Locale.ROOT).contains(f))ids.add(e.getKey());if(ids.isEmpty()){msg("Sin resultados");return;}new AlertDialog.Builder(this).setTitle("Reglas encontradas").setItems(ids.toArray(new String[0]),(d2,w2)->{try{String k=ids.get(w2);editRule(k,rules.get(k));}catch(Exception e){error(e);}}).show();}).setNegativeButton("Cancelar",null).show();
@@ -601,25 +691,30 @@ public class MainActivity extends Activity {
         final String[] before=m;
         EditText full=field(body,"Nombre del sistema",m[1],false);
         EditText ex=field(body,"Extensiones de juegos",m[3],false);
+        LinearLayout quickActions=new LinearLayout(this);quickActions.setOrientation(1);body.addView(quickActions);
         LinearLayout options=new LinearLayout(this);options.setOrientation(1);
         button(body,"Opciones avanzadas",MUTED,()->options.setVisibility(options.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE));body.addView(options);options.setVisibility(old==null?View.GONE:View.VISIBLE);
         EditText id=field(options,"Identificador (automático si vacío)",m[0],false);
         EditText path=field(options,"Ruta ROM (automática si vacía)",m[2],false);
         EditText platform=field(options,"Plataforma de scraping",m[4],false),theme=field(options,"Tema",m[5],false);
-        EditText label=old==null?field(options,"Etiqueta del primer comando","",false):null;
-        EditText command=old==null?field(options,"Comando inicial (editable)","PLACEHOLDER %ROM%",true):null;
+        LinearLayout manual=old==null?card(body):null;
+        if(manual!=null)manual.addView(text("Comando manual (opcional si vas a detectar)",14,GOLD,true));
+        EditText label=old==null?field(manual,"Etiqueta del primer comando","",false):null;
+        EditText command=old==null?field(manual,"Comando inicial (editable)","PLACEHOLDER %ROM%",true):null;
         if(old==null){
             button(body,"Usar plantilla de otro sistema",PINK,()->{try{List<String> l=work.systemLabels();new AlertDialog.Builder(this).setTitle("Copiar datos y primer comando").setItems(l.toArray(new String[0]),(d,w)->{try{String[] t=work.systemTemplate(Config.systemId(l.get(w)));full.setText(t[0]);ex.setText(t[1]);platform.setText(t[2]);theme.setText(t[3]);label.setText(t[4]);command.setText(t[5]);}catch(Exception e){error(e);}}).setNegativeButton("Cancelar",null).show();}catch(Exception e){error(e);}});
-            button(options,"Elegir regla existente",PINK,()->rulePicker(command));
+            button(manual,"Elegir regla existente",PINK,()->rulePicker(command));
         }
         java.util.function.Consumer<Boolean> save=detect->{try{
             String name=id.getText().toString().trim(),f=full.getText().toString().trim(),p=path.getText().toString().trim(),ext=ex.getText().toString().trim(),pl=platform.getText().toString().trim(),th=theme.getText().toString().trim();
             if(old==null&&name.isEmpty())name=java.text.Normalizer.normalize(f,java.text.Normalizer.Form.NFD).replaceAll("\\p{M}","").toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+","-").replaceAll("^-|-$","");
-            Config next=old==null?work.createSystem(name,f,p,ext,pl,th,label.getText().toString(),detect?"PLACEHOLDER %ROM%":command.getText().toString()):work.editSystem(old,name,f,p,ext,pl,th);
+            Config next=old==null?work.createSystem(name,f,p,ext,pl,th,detect?"":label.getText().toString(),detect?"PLACEHOLDER %ROM%":command.getText().toString()):work.editSystem(old,name,f,p,ext,pl,th);
             draft(next,old==null?"Sistema creado":"Sistema editado");if(detect){preferredSystem=name;render("Detectar");}else render("Editar");
         }catch(Exception e){error(e);}};
-        if(old==null)button(body,"Crear y detectar emulador",TEAL,()->{if(!command.getText().toString().equals("PLACEHOLDER %ROM%"))confirm("Detectar emulador","Se creará sin comando definitivo para añadir la actividad detectada.",()->save.accept(true));else save.accept(true);});
-        button(body,old==null?"Crear sistema manual":"Aceptar edición",old==null?MUTED:TEAL,()->save.accept(false));
+        if(old==null)button(quickActions,"Crear y detectar emulador",TEAL,()->{if(!command.getText().toString().equals("PLACEHOLDER %ROM%"))confirm("Detectar emulador","Se creará sin comando definitivo para añadir la actividad detectada.",()->save.accept(true));else save.accept(true);});
+        button(body,old==null?"Crear sistema manual":"Aceptar edición",old==null?PINK:TEAL,()->{
+            save.accept(false);
+        });
         editGuard=()->!id.getText().toString().equals(before[0])||!full.getText().toString().equals(before[1])||!path.getText().toString().equals(before[2])||!ex.getText().toString().equals(before[3])||!platform.getText().toString().equals(before[4])||!theme.getText().toString().equals(before[5])||(old==null&&(!label.getText().toString().isEmpty()||!command.getText().toString().equals("PLACEHOLDER %ROM%")));
         button(body,"Cancelar",MUTED,()->navigate("Editar"));
     }
@@ -735,8 +830,20 @@ public class MainActivity extends Activity {
         editGuard=()->true;button(body,"Cancelar",MUTED,()->navigate("Inicio"));
     }
     private void download(SourceSpec spec,String token){async("Descargando configuración",()->spec.download(token),this::offerImport);}
+    private void offerPersonalImport(Config c)throws Exception{
+        if(!c.validate().ok()){offerImport(c);return;}
+        new AlertDialog.Builder(this).setTitle("Abrir mis XML").setMessage(c.validate().summary()+"\nSe conservará una copia del borrador anterior. Los archivos seleccionados no serán modificados.")
+            .setPositiveButton("Abrir mis XML",(d,w)->{try{storage.snapshot(work);draft(c,"Mis XML");render("Editar");}catch(Exception e){error(e);}})
+            .setNegativeButton("Cancelar",null).show();
+    }
     private void offerImport(Config c)throws Exception{
-        Config sanitized=c.cleanEmptySystems();int blanks=c.emptySystems();Config.Report r=sanitized.validate();if(!r.ok())throw new IOException(r.detail());
+        Config.Report imported=c.validate();
+        if(!imported.ok()){
+            new AlertDialog.Builder(this).setTitle("Abrir para reparar").setMessage(imported.detail()+"\n\nSe abrirá un borrador, sin modificar los originales. Se guardará una copia de la configuración anterior.")
+                .setPositiveButton("Abrir para reparar",(d,w)->{try{storage.snapshot(work);saveLocal("draft.zip",c);work=c;activeSource="Importación pendiente de reparar";render("Editar");validationMenu();}catch(Exception e){error(e);}})
+                .setNegativeButton("Cancelar",null).show();return;
+        }
+        Config sanitized=c.cleanEmptySystems();int blanks=c.emptySystems();Config.Report r=sanitized.validate();
         Config previous=work;
         Config.Merge merge=null;String reason="";
         Config.Report local=previous.validate();
@@ -744,7 +851,7 @@ public class MainActivity extends Activity {
         else try{merge=previous.merge(sanitized);}catch(Exception e){reason="No se pueden fusionar estos catálogos: "+(e.getMessage()==null?"resultado no válido":e.getMessage());}
         final Config.Merge available=merge;
         Runnable replace=()->confirm("Reemplazar borrador","Se guardará automáticamente una copia exacta del borrador anterior. Los XML de la carpeta ES-DE no cambiarán hasta que confirmes Guardar cambios.",()->{
-            try{storage.snapshot(work);draft(sanitized,"Perfil importado (borrador)");render("Inicio");}catch(Exception e){error(e);}
+            try{storage.snapshot(work);draft(sanitized,"Perfil importado (borrador)");render("Editar");}catch(Exception e){error(e);}
         });
         String summary=r.summary()+(blanks>0?"\nLimpiados "+blanks+" bloques vacíos.":"")+"\n\n";
         AlertDialog.Builder choices=new AlertDialog.Builder(this).setTitle("Configuración descargada / importada").setNegativeButton("Cancelar",null);
@@ -753,15 +860,27 @@ public class MainActivity extends Activity {
                 .setPositiveButton("Abrir copia entera",(d,w)->replace.run());
         }else{
             choices.setMessage(summary+available.summary()+"\n\nConservar actuales mezcla sin sustituir comandos en conflicto. Abrir la copia entera reemplaza solo el borrador, no la carpeta.")
-                .setPositiveButton("Conservar y añadir",(d,w)->{try{draft(available.config,"Fusión de catálogo (borrador)");render("Inicio");}catch(Exception e){error(e);}})
+                .setPositiveButton("Conservar y añadir",(d,w)->{try{storage.snapshot(work);draft(available.config,"Fusión de catálogo (borrador)");render("Editar");}catch(Exception e){error(e);}})
                 .setNeutralButton("Abrir copia entera",(d,w)->replace.run());
         }
         choices.show();
     }
-    @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request==EXPORT){completeExport(result,data);return;}if(request==ROM){completeRomPicker(result,data);return;}if(result!=RESULT_OK||data==null||data.getData()==null)return;Uri u=data.getData();
+    @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request==EXPORT){completeExport(result,data);return;}if(request==ROM){completeRomPicker(result,data);return;}if(result!=RESULT_OK||data==null||data.getData()==null){if(request==IMPORT_RULES||request==IMPORT_SYSTEMS){choosingSystems=false;pendingRules().delete();}if(request==FOLDER)saveFolderPending=false;return;}Uri u=data.getData();
         try{
             if(request==FOLDER){int flags=data.getFlags()&(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);getContentResolver().takePersistableUriPermission(u,flags);loadFolder(u);}
-            else if(request==IMPORT)async("Leyendo ZIP",()->Storage.readZip(getContentResolver().openInputStream(u)),this::offerImport);
+            else if(request==IMPORT)async("Leyendo ZIP",()->Storage.readZipUnchecked(getContentResolver().openInputStream(u)),this::offerImport);
+            else if(request==IMPORT_RULES)async("Leyendo reglas",()->Config.read(getContentResolver().openInputStream(u)),raw->{
+                try(FileOutputStream out=new FileOutputStream(pendingRules())){out.write(raw.getBytes(java.nio.charset.StandardCharsets.UTF_8));}
+                choosingSystems=true;
+                new AlertDialog.Builder(this).setTitle("2 de 2 · es_systems.xml").setMessage("Ahora selecciona el archivo de sistemas.")
+                    .setPositiveButton("Elegir sistemas",(d,w)->pick(IMPORT_SYSTEMS,"*/*"))
+                    .setNegativeButton("Cancelar",(d,w)->{choosingSystems=false;pendingRules().delete();}).setOnCancelListener(d->{choosingSystems=false;pendingRules().delete();}).show();
+            });
+            else if(request==IMPORT_SYSTEMS){
+                if(!choosingSystems||!pendingRules().isFile())throw new IOException("Vuelve a elegir los dos XML.");
+                choosingSystems=false;
+                async("Leyendo sistemas",()->{try{return new Config(Config.read(new FileInputStream(pendingRules())),Config.read(getContentResolver().openInputStream(u)));}finally{pendingRules().delete();}},this::offerPersonalImport);
+            }
 
         }catch(Exception e){error(e);}
     }

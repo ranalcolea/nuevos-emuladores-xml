@@ -23,14 +23,18 @@ public class MenuJourneyTest {
     EditText editor(View v){if(v instanceof EditText)return (EditText)v;if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++){EditText e=editor(g.getChildAt(i));if(e!=null)return e;}}return null;}
     void option(int i){AlertDialog d=ShadowAlertDialog.getLatestAlertDialog();assertNotNull(d);d.getListView().performItemClick(d.getListView().getAdapter().getView(i,null,d.getListView()),i,i);idle();}
     void xml(int i){click("Editar archivos XML");option(i);}
+    ListView xmlList(){ListView l=widget(a.getWindow().getDecorView(),ListView.class);assertNotNull(l);return l;}
+    String xmlText(){ListView l=xmlList();StringBuilder b=new StringBuilder();for(int i=0;i<l.getAdapter().getCount();i++)b.append(l.getAdapter().getItem(i));return b.toString();}
+    EditText chunk(int index){ListView l=xmlList();l.performItemClick(l.getAdapter().getView(index,null,l),index,index);idle();AlertDialog d=ShadowAlertDialog.getLatestAlertDialog();assertEquals("Editar texto XML",String.valueOf(org.robolectric.Shadows.shadowOf(d).getTitle()));return editor(d.getWindow().getDecorView());}
+    void applyChunk(){ShadowAlertDialog.getLatestAlertDialog().getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();}
     void sources(){click("Abrir otra configuración");option(0);}
     @Test public void initialCatalogAndHome(){has("Tu configuración ES-DE");has("3. Guardar cambios");has("Abrir otra configuración");assertNull(find("Exportar borrador (ZIP)"));}
     @Test public void editorBackReturnsHome(){click("Editar");has("Editar configuración");a.onBackPressed();has("Tu configuración ES-DE");}
     @Test public void backupBackReturnsHome(){click("Copias");has("Copias de seguridad");a.onBackPressed();has("Tu configuración ES-DE");}
     @Test public void rawRulesCancelReturnsEditor(){click("Editar");xml(0);has("es_find_rules.xml");click("Cancelar");has("Editar configuración");}
     @Test public void rawSystemsBackReturnsEditor(){click("Editar");xml(1);has("es_systems.xml");a.onBackPressed();has("Editar configuración");}
-    @Test public void changedRawEditorConfirmsDiscard(){click("Editar");xml(0);EditText e=editor(a.getWindow().getDecorView());assertNotNull(e);e.append(" ");a.onBackPressed();AlertDialog d=ShadowAlertDialog.getLatestAlertDialog();assertNotNull(d);d.getButton(DialogInterface.BUTTON_NEGATIVE).performClick();idle();has("es_find_rules.xml");a.onBackPressed();ShadowAlertDialog.getLatestAlertDialog().getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();has("Editar configuración");}
-    @Test public void invalidDraftStaysInEditor(){click("Editar");xml(0);EditText e=editor(a.getWindow().getDecorView());e.setText("<bad>");click("Aceptar cambios");assertNotNull(ShadowAlertDialog.getLatestAlertDialog());has("es_find_rules.xml");}
+    @Test public void changedRawEditorConfirmsDiscard(){click("Editar");xml(0);EditText e=chunk(0);assertNotNull(e);e.append(" ");applyChunk();a.onBackPressed();AlertDialog d=ShadowAlertDialog.getLatestAlertDialog();assertNotNull(d);d.getButton(DialogInterface.BUTTON_NEGATIVE).performClick();idle();has("es_find_rules.xml");a.onBackPressed();ShadowAlertDialog.getLatestAlertDialog().getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();has("Editar configuración");}
+    @Test public void invalidDraftStaysInEditor(){click("Editar");xml(0);EditText e=chunk(0);e.setText("<bad>");applyChunk();click("Aceptar cambios");assertNotNull(ShadowAlertDialog.getLatestAlertDialog());has("es_find_rules.xml");}
     @Test public void validDraftReturnsEditor(){click("Editar");xml(0);click("Aceptar cambios");has("Editar configuración");}
     @Test public void downloadDialogCancelReturnsHome(){sources();AlertDialog d=ShadowAlertDialog.getLatestAlertDialog();assertNotNull(d);d.getButton(DialogInterface.BUTTON_NEGATIVE).performClick();idle();has("Tu configuración ES-DE");}
     @Test public void detectorTabHasControlsAndBack(){click("Emuladores");has("Emuladores instalados");has("Actualizar lista");a.onBackPressed();has("Tu configuración ES-DE");}
@@ -65,23 +69,24 @@ public class MenuJourneyTest {
         click("Añadir a ES-DE");AlertDialog confirmation=ShadowAlertDialog.getLatestAlertDialog();assertTrue(org.robolectric.Shadows.shadowOf(confirmation).getMessage().toString().contains("Sistema: ps2"));
     }
     @Test public void profileCancelDoesNotChangeCatalog(){click("Editar");click("Herramientas");option(2);option(0);ShadowAlertDialog.getLatestAlertDialog().getButton(DialogInterface.BUTTON_NEGATIVE).performClick();idle();has("Editar configuración");}
-    @Test public void newSystemCancelReturnsEditor(){click("Editar");click("Nuevo sistema");has("NUEVO SISTEMA");has("Crear sistema manual");has("Crear y detectar emulador");click("Cancelar");has("Editar configuración");}
+    @Test public void newSystemCancelReturnsEditor(){click("Editar");click("Añadir sistema");has("NUEVO SISTEMA");has("Crear sistema manual");has("Crear y detectar emulador");click("Cancelar");has("Editar configuración");}
     @Test public void sourceChooserSupportsGenericSources(){sources();AlertDialog d=ShadowAlertDialog.getLatestAlertDialog();assertNotNull(d);d.getListView().performItemClick(d.getListView().getAdapter().getView(1,null,d.getListView()),1,1);idle();has("CONECTAR GITHUB");has("Guardar fuente");a.onBackPressed();ShadowAlertDialog.getLatestAlertDialog().getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();has("Tu configuración ES-DE");}
     @Test public void newRuleCancelReturnsEditor(){click("Editar");click("Reglas de emuladores");option(1);has("NUEVA REGLA");has("Crear regla");click("Cancelar");has("Editar configuración");}
     @Test public void xmlScrollRetainsEditsAndCancel()throws Exception{
         click("Editar");xml(1);
-        EditText ed=editor(a.getWindow().getDecorView());String original=ed.getText().toString();
+        String original=xmlText();
         String full=com.retroxml.manager.Config.read(a.getAssets().open("catalog/es_systems.xml"));
         assertEquals(full,original);assertNull(find("Anterior"));assertNull(find("Siguiente"));assertNull(find("Ir a página"));
-        ed.setSelection(ed.length());ed.append("<!-- cambio de prueba -->");
-        ed.setSelection(0);assertEquals(original+"<!-- cambio de prueba -->",ed.getText().toString());
+        assertTrue(xmlList().getAdapter().getCount()>1);
+        int last=xmlList().getAdapter().getCount()-1;EditText ed=chunk(last);ed.append("<!-- cambio de prueba -->");applyChunk();
+        assertEquals(original+"<!-- cambio de prueba -->",xmlText());
         click("Cancelar");ShadowAlertDialog.getLatestAlertDialog().getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();has("Editar configuración");
-        xml(1);assertEquals(original,editor(a.getWindow().getDecorView()).getText().toString());
+        xml(1);assertEquals(original,xmlText());
     }
     @Test public void xmlScrollDoesNotChangeUneditedDocument()throws Exception{
-        click("Editar");xml(1);EditText ed=editor(a.getWindow().getDecorView());String original=ed.getText().toString();
-        ed.setSelection(ed.length());ed.setSelection(0);assertEquals(original,ed.getText().toString());
-        assertTrue(ed.isVerticalScrollBarEnabled());assertEquals(1f,((android.widget.LinearLayout.LayoutParams)ed.getLayoutParams()).weight,0f);
+        click("Editar");xml(1);String original=xmlText();ListView list=xmlList();
+        assertTrue(list.getAdapter().getCount()>1);assertEquals(1f,((android.widget.LinearLayout.LayoutParams)list.getLayoutParams()).weight,0f);
+        for(int i=0;i<list.getAdapter().getCount();i++)assertTrue(list.getAdapter().getItem(i).toString().length()<=10001);
         click("Aceptar cambios");has("Editar configuración");
         com.retroxml.manager.Config saved=Storage.readZip(new java.io.FileInputStream(new java.io.File(a.getFilesDir(),"draft.zip")));
         assertEquals(original,saved.systems);
@@ -99,7 +104,7 @@ public class MenuJourneyTest {
     }
     @Test public void repairTwoDamagedXmlOneAtATimeWithoutAllowingInvalidPair() throws Exception{
         java.lang.reflect.Field field=MainActivity.class.getDeclaredField("work");field.setAccessible(true);field.set(a,new com.retroxml.manager.Config("<ruleList>","<systemList>"));
-        click("Editar");xml(0);editor(a.getWindow().getDecorView()).setText("<ruleList/>");click("Aceptar cambios");
+        click("Editar");xml(0);chunk(0).setText("<ruleList/>");applyChunk();click("Aceptar cambios");
         AlertDialog partial=ShadowAlertDialog.getLatestAlertDialog();assertEquals("Guardar corrección parcial",String.valueOf(org.robolectric.Shadows.shadowOf(partial).getTitle()));
         partial.getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();has("Editar configuración");
         com.retroxml.manager.Config draft=Storage.readZipUnchecked(new java.io.FileInputStream(new java.io.File(a.getFilesDir(),"draft.zip")));
@@ -107,7 +112,7 @@ public class MenuJourneyTest {
         try{new Storage(a).commit(android.net.Uri.parse("content://example.invalid/tree/draft"),draft,draft);fail("No puede escribir un par XML incompleto");}catch(java.io.IOException expected){assertTrue(expected.getMessage().contains("es_systems.xml"));}
         a.finish();idle();a=Robolectric.buildActivity(MainActivity.class).setup().get();
         has("Tu configuración ES-DE");click("Editar");
-        xml(1);editor(a.getWindow().getDecorView()).setText("<systemList/>");click("Aceptar cambios");has("Editar configuración");
+        xml(1);chunk(0).setText("<systemList/>");applyChunk();click("Aceptar cambios");has("Editar configuración");
         com.retroxml.manager.Config repaired=Storage.readZip(new java.io.FileInputStream(new java.io.File(a.getFilesDir(),"draft.zip")));assertTrue(repaired.validate().ok());assertEquals("<ruleList/>",repaired.rules);
     }
     void openWizard(String pkg,String cls,String name)throws Exception{
@@ -349,10 +354,9 @@ public class MenuJourneyTest {
     @Test public void largePasteRemainsOneContinuousDocument()throws Exception{
         java.lang.reflect.Field field=MainActivity.class.getDeclaredField("work");field.setAccessible(true);
         field.set(a,new com.retroxml.manager.Config("<ruleList/>","<systemList/>"));
-        click("Editar");xml(1);EditText ed=editor(a.getWindow().getDecorView());
+        click("Editar");xml(1);EditText ed=chunk(0);
         String pasted="<systemList>\r\n<!-- "+String.join("",java.util.Collections.nCopies(16000,"😀"))+" -->\r\n</systemList>";
-        ed.setText(pasted);idle();assertEquals(pasted,ed.getText().toString());assertNull(find("Siguiente"));
-        ed.setSelection(ed.length());ed.setSelection(0);
+        ed.setText(pasted);applyChunk();assertEquals(pasted,xmlText());assertNull(find("Siguiente"));
         click("Aceptar cambios");has("Editar configuración");
         com.retroxml.manager.Config saved=Storage.readZip(new java.io.FileInputStream(new java.io.File(a.getFilesDir(),"draft.zip")));
         assertEquals(pasted,saved.systems);assertEquals("<ruleList/>",saved.rules);
@@ -360,27 +364,26 @@ public class MenuJourneyTest {
     @Test public void carriageReturnOnlyXmlIsPreservedExactly()throws Exception{
         String original="<systemList>\r<!--"+String.join("",java.util.Collections.nCopies(165,"línea\r"))+"-->\r</systemList>";
         java.lang.reflect.Field field=MainActivity.class.getDeclaredField("work");field.setAccessible(true);field.set(a,new com.retroxml.manager.Config("<ruleList/>",original));
-        click("Editar");xml(1);EditText ed=editor(a.getWindow().getDecorView());
-        assertEquals(original,ed.getText().toString());ed.setSelection(ed.length());ed.setSelection(0);
+        click("Editar");xml(1);assertEquals(original,xmlText());
         click("Aceptar cambios");has("Editar configuración");
         com.retroxml.manager.Config saved=Storage.readZip(new java.io.FileInputStream(new java.io.File(a.getFilesDir(),"draft.zip")));assertEquals(original,saved.systems);
     }
     @Test public void cancelLeavingContinuousEditorDoesNotDuplicatePastedText()throws Exception{
         java.lang.reflect.Field field=MainActivity.class.getDeclaredField("work");field.setAccessible(true);field.set(a,new com.retroxml.manager.Config("<ruleList/>","<systemList/>"));
-        click("Editar");xml(1);EditText ed=editor(a.getWindow().getDecorView());
+        click("Editar");xml(1);EditText ed=chunk(0);
         String pasted="<systemList>\n<!--"+String.join("",java.util.Collections.nCopies(26000,"x"))+"-->\n</systemList>";
-        ed.setText(pasted);idle();
+        ed.setText(pasted);applyChunk();
         a.onBackPressed();AlertDialog confirm=ShadowAlertDialog.getLatestAlertDialog();assertEquals("Salir sin aceptar",String.valueOf(org.robolectric.Shadows.shadowOf(confirm).getTitle()));
-        confirm.getButton(DialogInterface.BUTTON_NEGATIVE).performClick();idle();has("es_systems.xml");assertEquals(pasted,ed.getText().toString());
+        confirm.getButton(DialogInterface.BUTTON_NEGATIVE).performClick();idle();has("es_systems.xml");assertEquals(pasted,xmlText());
         click("Aceptar cambios");has("Editar configuración");
         com.retroxml.manager.Config saved=Storage.readZip(new java.io.FileInputStream(new java.io.File(a.getFilesDir(),"draft.zip")));assertEquals(pasted,saved.systems);
     }
     @Test public void officialCompletionPreviewCancelAndConfirmPreserveCustomConfig()throws Exception{
         com.retroxml.manager.Config original=new com.retroxml.manager.Config("<ruleList><emulator name='CUSTOM'><rule type='androidpackage'><entry>com.example.custom/.Main</entry></rule></emulator><emulator/></ruleList>","<systemList><system/><system><name>psp</name><fullname>Mi PSP</fullname><command label='Propio'>%EMULATOR_CUSTOM% %ROM%</command><!-- nota --></system></systemList>");
         java.lang.reflect.Field field=MainActivity.class.getDeclaredField("work");field.setAccessible(true);field.set(a,original);
-        click("Editar");click("Herramientas");option(3);AlertDialog dialog=ShadowAlertDialog.getLatestAlertDialog();assertEquals("Completar catálogo oficial",String.valueOf(org.robolectric.Shadows.shadowOf(dialog).getTitle()));
-        dialog.getButton(DialogInterface.BUTTON_NEGATIVE).performClick();idle();assertSame(original,field.get(a));has("Editar configuración");
-        click("Herramientas");option(3);ShadowAlertDialog.getLatestAlertDialog().getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();has("Editar configuración");
+        click("Editar");click("Comparar con originales ES-DE");has("Comparar con ES-DE");assertNotNull(widget(a.getWindow().getDecorView(),ListView.class));
+        click("Cancelar");assertSame(original,field.get(a));has("Editar configuración");
+        click("Comparar con originales ES-DE");click("Aplicar cambios oficiales");ShadowAlertDialog.getLatestAlertDialog().getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();has("Editar configuración");
         com.retroxml.manager.Config saved=Storage.readZip(new java.io.FileInputStream(new java.io.File(a.getFilesDir(),"draft.zip")));
         assertTrue(saved.validate().ok());assertTrue(saved.validate().systems>=195);assertTrue(saved.rules.contains("com.example.custom/.Main"));assertEquals("Mi PSP",saved.systemMetadata("psp")[1]);assertTrue(saved.systems.contains("<!-- nota -->"));assertTrue(saved.commandsFor("psp").contains("Propio\n%EMULATOR_CUSTOM% %ROM%"));assertEquals(0,saved.emptySystems());
     }
@@ -402,4 +405,36 @@ public class MenuJourneyTest {
         com.retroxml.manager.Config normal=Storage.readZip(new java.io.FileInputStream(file));assertEquals(before.systems,normal.systems);assertEquals(before.rules,normal.rules);
     }
 
+    @Test public void directAddSystemFromHome(){
+        click("Añadir sistema");has("NUEVO SISTEMA");has("Crear y detectar emulador");editor(a.getWindow().getDecorView()).setText("Consola de prueba");has("Comando inicial (editable)");
+        click("Cancelar");ShadowAlertDialog.getLatestAlertDialog().getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();has("Editar configuración");
+    }
+    @Test public void partialCorrectionOfSameInvalidXmlIsKept()throws Exception{
+        java.lang.reflect.Field field=MainActivity.class.getDeclaredField("work");field.setAccessible(true);
+        field.set(a,new com.retroxml.manager.Config("<ruleList/>","<systemList><system><name>a</name><command></command><command></command></system></systemList>"));
+        click("Editar");click("Revisar errores y avisos");ShadowAlertDialog.getLatestAlertDialog().getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();
+        chunk(0).setText("<systemList><system><name>a</name><command>PLACEHOLDER %ROM%</command><command></command></system></systemList>");applyChunk();click("Aceptar cambios");
+        ShadowAlertDialog.getLatestAlertDialog().getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();has("Editar configuración");
+        com.retroxml.manager.Config draft=Storage.readZipUnchecked(new java.io.FileInputStream(new java.io.File(a.getFilesDir(),"draft.zip")));
+        assertEquals(1,draft.validate().errors.size());assertTrue(draft.systems.contains("PLACEHOLDER %ROM%"));
+    }
+    @Test public void directImportMenuOpensBothFileOptions(){
+        click("Abrir mis archivos XML");AlertDialog dialog=ShadowAlertDialog.getLatestAlertDialog();assertEquals("Elegir los dos XML por separado",dialog.getListView().getAdapter().getItem(1).toString());option(1);
+        assertEquals("1 de 2 · es_find_rules.xml",String.valueOf(org.robolectric.Shadows.shadowOf(ShadowAlertDialog.getLatestAlertDialog()).getTitle()));
+        ShadowAlertDialog.getLatestAlertDialog().getButton(DialogInterface.BUTTON_NEGATIVE).performClick();idle();has("Tu configuración ES-DE");
+    }
+    @Test public void manualNewSystemReallySavesItsCommand()throws Exception{
+        click("Añadir sistema");java.util.List<EditText> input=new java.util.ArrayList<>();fields(a.getWindow().getDecorView(),input);
+        assertEquals(8,input.size());input.get(0).setText("Consola Nueva");input.get(1).setText(".iso .ISO");
+        input.get(6).setText("Personal");input.get(7).setText("custom-action %ROM%");
+        click("Crear sistema manual");has("Editar configuración");
+        com.retroxml.manager.Config saved=Storage.readZip(new java.io.FileInputStream(new java.io.File(a.getFilesDir(),"draft.zip")));
+        assertEquals(".iso .ISO",saved.systemMetadata("consola-nueva")[3]);assertEquals(java.util.Collections.singletonList("Personal\ncustom-action %ROM%"),saved.commandsFor("consola-nueva"));
+    }
+    @Test public void automaticNewSystemOpensDetectorWithSelectedDestination()throws Exception{
+        click("Añadir sistema");editor(a.getWindow().getDecorView()).setText("Consola auto");click("Crear y detectar emulador");has("Emuladores instalados");
+        java.lang.reflect.Field field=MainActivity.class.getDeclaredField("preferredSystem");field.setAccessible(true);assertEquals("consola-auto",field.get(a));
+        com.retroxml.manager.Config saved=Storage.readZip(new java.io.FileInputStream(new java.io.File(a.getFilesDir(),"draft.zip")));
+        assertEquals(java.util.Collections.singletonList("\nPLACEHOLDER %ROM%"),saved.commandsFor("consola-auto"));
+    }
 }

@@ -116,10 +116,15 @@ public class ConfigTest{
     Config emptyCommand=new Config(c.rules,"<systemList><system><name>psp</name><command label='"+firstPsp[0]+"'> </command></system></systemList>");
     check(emptyCommand.completeOfficial(c).config.commandsFor("psp").contains(c.commandsFor("psp").get(0)),"Rellena comando vacío solo si etiqueta oficial coincide");
     Config unknownEmpty=new Config(c.rules,"<systemList><system><name>custom</name><command label='Personal'></command></system></systemList>");
-    blocked=false;try{unknownEmpty.completeOfficial(c);}catch(Exception e){blocked=true;}check(blocked,"No adivina ni borra un comando vacío personalizado");
+    Config.Merge stillInvalid=unknownEmpty.completeOfficial(c);check(!stillInvalid.config.validate().ok()&&stillInvalid.config.commandsFor("custom").stream().anyMatch(x->x.endsWith("\n")),"No adivina ni borra un comando vacío personalizado; permite completar otros originales");
     String placeholderId=c.systemLabels().stream().map(Config::systemId).filter(x->{try{return c.commandsFor(x).size()==1&&c.commandsFor(x).get(0).contains("PLACEHOLDER %ROM%");}catch(Exception e){return false;}}).findFirst().orElseThrow(AssertionError::new);
     Config existingReal=c.addManualCommand(placeholderId,"Emulador propio","custom-action %ROM%");
     check(existingReal.completeOfficial(c).config.commandsFor(placeholderId).equals(existingReal.commandsFor(placeholderId)),"No vuelve a añadir placeholder oficial si hay comando personalizado");
+    Config provisional=new Config(c.rules,"<systemList><system><name>psp</name><command>PLACEHOLDER %ROM%</command></system></systemList>");
+    Config.Merge resolved=provisional.completeOfficial(c);
+    check(resolved.config.commandsFor("psp").equals(c.commandsFor("psp")),"El placeholder provisional no deja de lanzar PSP como primera opción");
+    check(resolved.config.completeOfficial(c).config.systems.equals(resolved.config.systems),"Completar provisional es idempotente");
+    check(provisional.officialDiff(resolved.config,c).contains("+ psp")||provisional.officialDiff(resolved.config,c).contains("~ psp"),"Diff muestra comandos oficiales añadidos");
     System.out.println(n+" pruebas aprobadas");
  }
 }

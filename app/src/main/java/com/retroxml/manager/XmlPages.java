@@ -36,5 +36,12 @@ final class XmlPages {
         if(parts.size()>1)pages.addAll(i+1,parts.subList(1,parts.size()));
         return parts.size()>1;
     }
+    int chunkForLine(int requested){
+        int line=1;for(int p=0;p<pages.size();p++){String s=pages.get(p);for(int i=0;i<s.length();i++){if(line>=requested)return p;if(lineEnd(s,i))line++;}}return pages.size()-1;
+    }
+    int find(String term){
+        String full=join();java.util.regex.Matcher m=java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(term),java.util.regex.Pattern.CASE_INSENSITIVE|java.util.regex.Pattern.UNICODE_CASE).matcher(full);if(!m.find())return -1;int offset=m.start();
+        for(int p=0;p<pages.size();p++){if(offset<pages.get(p).length())return p;offset-=pages.get(p).length();}return pages.size()-1;
+    }
     String join(){return String.join("",pages);}
 }

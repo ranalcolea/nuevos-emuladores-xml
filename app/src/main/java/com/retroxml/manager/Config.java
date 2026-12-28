@@ -495,6 +495,15 @@ public final class Config {
             // PLACEHOLDER is part of the original ES-DE catalogue for unsupported
             // systems. Do not append it alongside a real existing launch command.
             boolean hasReal=false;for(Element lc:children(local,"command"))if(!lc.getTextContent().trim().isEmpty()&&!lc.getTextContent().trim().equals("PLACEHOLDER %ROM%"))hasReal=true;
+            // A sole, unlabelled provisional command must not remain the default
+            // when the official catalogue actually has launch commands for this system.
+            if(localCommands.size()==1&&localCommands.get(0).getAttributes().getLength()==0
+                &&localCommands.get(0).getTextContent().equals("PLACEHOLDER %ROM%")
+                &&localCommands.get(0).getChildNodes().getLength()==1
+                &&localCommands.get(0).getFirstChild().getNodeType()==Node.TEXT_NODE){
+                boolean sourceReal=false;for(Element oc:officialCommands)if(!oc.getTextContent().trim().isEmpty()&&!oc.getTextContent().trim().equals("PLACEHOLDER %ROM%"))sourceReal=true;
+                if(sourceReal){local.removeChild(localCommands.get(0));removed++;systemsChanged=true;hasReal=true;}
+            }
             if(hasReal)for(Element oc:officialCommands)if(oc.getTextContent().trim().equals("PLACEHOLDER %ROM%")){original.removeChild(oc);sourceChanged=true;}
         }
         // Empty androidpackage entries never resolve. Fill only a named official rule:
@@ -507,13 +516,49 @@ public final class Config {
         }
         Config repaired=new Config(rulesChanged?serialize(rd):rules,systemsChanged?serialize(sd):systems);
         Config source=sourceChanged?new Config(official.rules,serialize(os)):official;
-        Merge result=repaired.merge(source);result.repaired=filled;result.emptyBlocks=removed;return result;
+        Merge result=repaired.mergeInternal(source,!localReport.ok());result.repaired=filled;
+        if(!localReport.ok()){
+            List<String> oldErrors=new ArrayList<>(localReport.errors);
+            for(String error:result.config.validate().errors)if(!oldErrors.remove(error))throw new IOException("La comparación introduciría un error nuevo: "+error);
+        }result.emptyBlocks=removed;return result;
+    }
+    /** Semantic preview of the actual proposed changes, plus preserved local alternatives. */
+    public String officialDiff(Config next,Config official)throws Exception{
+        List<String> lines=new ArrayList<>();
+        Element beforeRules=parse(rules).getDocumentElement(),afterRules=parse(next.rules).getDocumentElement();
+        for(Element e:children(afterRules,"emulator")){
+            Element previous=find(beforeRules,"emulator",id(e),true);
+            if(previous==null)lines.add("+ Regla "+id(e));
+            Set<String> existing=new HashSet<>();
+            if(previous!=null)for(Element r:children(previous,"rule"))for(Element entry:children(r,"entry"))existing.add(r.getAttribute("type")+"|"+entry.getTextContent());
+            for(Element r:children(e,"rule"))for(Element entry:children(r,"entry"))if(!existing.contains(r.getAttribute("type")+"|"+entry.getTextContent()))lines.add("+ "+id(e)+" · "+entry.getTextContent());
+        }
+        Element before=parse(systems).getDocumentElement(),after=parse(next.systems).getDocumentElement(),original=parse(official.systems).getDocumentElement();
+        for(Element e:children(after,"system")){
+            String name=value(e,"name");if(name.isEmpty())continue;
+            Element previous=find(before,"system",name,false);
+            if(previous==null)lines.add("+ Sistema "+name+" · "+value(e,"fullname"));
+            else for(String tag:new String[]{"fullname","path","extension","platform","theme"})if(!value(previous,tag).equals(value(e,tag)))lines.add("~ "+name+" · "+tag+": "+value(e,tag));
+            List<Element> old=previous==null?Collections.emptyList():children(previous,"command");
+            for(Element command:children(e,"command")){
+                boolean exact=false, label=false;for(Element c:old){if(c.getAttribute("label").equals(command.getAttribute("label"))){label=true;if(c.getTextContent().equals(command.getTextContent()))exact=true;}}
+                if(!exact)lines.add((label?"~ ":"+ ")+name+" · "+command.getAttribute("label")+"\n    "+command.getTextContent());
+            }
+            Element officialSystem=find(original,"system",name,false);
+            if(officialSystem!=null)for(Element c:old){
+                for(Element oc:children(officialSystem,"command"))if(c.getAttribute("label").equals(oc.getAttribute("label"))&&!c.getTextContent().trim().isEmpty()&&!c.getTextContent().equals(oc.getTextContent())&&!c.getTextContent().equals("PLACEHOLDER %ROM%")){
+                    lines.add("= "+name+" · "+c.getAttribute("label")+" (se conserva el comando propio)");break;
+                }
+            }
+        }
+        return lines.isEmpty()?"Sin diferencias de contenido.":String.join("\n",lines);
     }
     private static boolean blankText(Element e){
         for(Node n=e.getFirstChild();n!=null;n=n.getNextSibling())if(n.getNodeType()!=Node.TEXT_NODE||!n.getTextContent().trim().isEmpty())return false;
         return true;
     }
-    public Merge merge(Config remote)throws Exception{
+    public Merge merge(Config remote)throws Exception{return mergeInternal(remote,false);}
+    private Merge mergeInternal(Config remote,boolean allowExistingErrors)throws Exception{
         if(!remote.validate().ok())throw new IOException(remote.validate().detail());
         Document rd=parse(rules), sd=parse(systems), rp=parse(remote.rules),sp=parse(remote.systems);
         Element rr=rd.getDocumentElement(), sr=sd.getDocumentElement();
@@ -544,7 +589,7 @@ public final class Config {
                 if(cs.isEmpty())l.appendChild(node);else l.insertBefore(node,cs.get(cs.size()-1).getNextSibling());m.commands++;
             }
         }
-        m.config=new Config(m.rules+m.entries==0?rules:serialize(rd),m.systems+m.commands==0?systems:serialize(sd));if(!m.config.validate().ok())throw new IOException(m.config.validate().detail());return m;
+        m.config=new Config(m.rules+m.entries==0?rules:serialize(rd),m.systems+m.commands==0?systems:serialize(sd));if(!allowExistingErrors&&!m.config.validate().ok())throw new IOException(m.config.validate().detail());return m;
     }
     static String decode(byte[] bytes)throws IOException{return StandardCharsets.UTF_8.newDecoder().onMalformedInput(java.nio.charset.CodingErrorAction.REPORT).onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT).decode(java.nio.ByteBuffer.wrap(bytes)).toString();}
     public static String read(InputStream in)throws IOException{
