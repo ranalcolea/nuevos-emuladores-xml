@@ -127,26 +127,55 @@ public final class Config {
                 result.add(value(e,"name")+" · "+c.getAttribute("label")+"\n"+c.getTextContent());
         return result;
     }
+    private static boolean exclusive(Element em,String component){
+        if(em==null)return false;
+        List<Element> rules=children(em,"rule");if(rules.size()!=1||!"androidpackage".equals(rules.get(0).getAttribute("type")))return false;
+        List<Element> entries=children(rules.get(0),"entry");
+        return entries.size()==1&&normalizeComponent(entries.get(0).getTextContent().trim()).equals(normalizeComponent(component));
+    }
+    boolean exclusiveRule(String id,String component)throws Exception{
+        return exclusive(find(parse(rules).getDocumentElement(),"emulator",id,true),component);
+    }
+    String dedicatedRuleId(String preferred,String component)throws Exception{
+        if(!validComponent(component)||!component.contains("/"))throw new IOException("Actividad no válida");
+        Element root=parse(rules).getDocumentElement();
+        if(preferred.matches("[A-Za-z0-9_!+.-]{1,80}")&&exclusive(find(root,"emulator",preferred,true),component))return preferred;
+        // A previously created exclusive rule is reused on subsequent visits.
+        for(Element em:children(root,"emulator"))if(id(em).matches("[A-Za-z0-9_!+.-]{1,80}")&&exclusive(em,component))return id(em);
+        String safe=preferred.toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]+","-").replaceAll("^-|-$","");if(safe.isEmpty())safe="EMULADOR";
+        safe=safe.substring(0,Math.min(45,safe.length()));
+        byte[] bytes=java.security.MessageDigest.getInstance("SHA-256").digest(normalizeComponent(component).getBytes(StandardCharsets.UTF_8));
+        StringBuilder hash=new StringBuilder();for(int i=0;i<6;i++)hash.append(String.format(Locale.ROOT,"%02X",bytes[i]&255));
+        String stem="RX-"+safe+"-"+hash,answer=stem;int suffix=2;
+        while(find(root,"emulator",answer,true)!=null)answer=stem+"-"+suffix++;
+        return answer;
+    }
+    static String firstRule(String command){
+        if(command==null)return "";Matcher m=Pattern.compile("^%EMULATOR_([A-Za-z0-9_!+.-]{1,80})%(?:\\s|$)").matcher(command.trim());return m.find()?m.group(1):"";
+    }
     public Config add(String ruleId,String component,String system,String label,String command)throws Exception{
         if(!ruleId.matches("[A-Za-z0-9_!+.-]{1,80}")||!validComponent(component)||!component.contains("/"))throw new IOException("Identificador o actividad no válidos");
-        if(label.trim().isEmpty()||label.length()>180||command.length()>4000||!command.startsWith("%EMULATOR_"+ruleId+"%"))throw new IOException("Etiqueta o comando no válidos");
+        if(label.trim().isEmpty()||label.length()>180||command.length()>4000||!ruleId.equals(firstRule(command)))throw new IOException("Etiqueta o comando no válidos: el comando debe empezar por %EMULATOR_"+ruleId+"%.");
         Document rd=parse(rules),sd=parse(systems);Element rr=rd.getDocumentElement(),sr=sd.getDocumentElement();
         Element sys=find(sr,"system",system,false);if(sys==null)throw new IOException("Sistema no encontrado");
-        Element em=find(rr,"emulator",ruleId,true);
-        if(em==null){em=rd.createElement("emulator");em.setAttribute("name",ruleId);rr.appendChild(em);}
-        Element rule=null;for(Element q:children(em,"rule"))if("androidpackage".equals(q.getAttribute("type"))){rule=q;break;}
-        if(rule==null){rule=rd.createElement("rule");rule.setAttribute("type","androidpackage");em.appendChild(rule);}
-        boolean found=false;for(Element e:children(rule,"entry"))if(normalizeComponent(e.getTextContent().trim()).equals(normalizeComponent(component)))found=true;
-        if(!found){Element en=rd.createElement("entry");en.setTextContent(component);rule.appendChild(en);}
+        Element em=find(rr,"emulator",ruleId,true);boolean created=em==null;
+        if(!created&&!exclusive(em,component))throw new IOException("Esta regla apunta a otras variantes. Usa una regla exclusiva para la actividad seleccionada.");
+        if(created){
+            em=rd.createElement("emulator");em.setAttribute("name",ruleId);rr.appendChild(em);
+            Element rule=rd.createElement("rule");rule.setAttribute("type","androidpackage");em.appendChild(rule);
+            Element en=rd.createElement("entry");en.setTextContent(component);rule.appendChild(en);
+        }
+        String newRules=created?serialize(rd):rules;
         for(Element c:children(sys,"command")){
             if(c.getAttribute("label").equals(label)){
-                if(c.getTextContent().equals(command))return new Config(serialize(rd),systems);
+                if(c.getTextContent().trim().equals(command.trim()))return created?new Config(newRules,systems):this;
                 throw new IOException("Ya existe esa etiqueta. Elige otra o edita el comando explícitamente.");
             }
         }
         Element cmd=sd.createElement("command");cmd.setAttribute("label",label);cmd.setTextContent(command);
-        List<Element> cs=children(sys,"command");if(cs.size()==1 && cs.get(0).getTextContent().trim().startsWith("PLACEHOLDER "))sys.replaceChild(cmd,cs.get(0));else if(cs.isEmpty())sys.appendChild(cmd);else sys.insertBefore(cmd,cs.get(cs.size()-1).getNextSibling());
-        Config result=new Config(serialize(rd),serialize(sd));if(!result.validate().ok())throw new IOException(result.validate().detail());return result;
+        List<Element> cs=children(sys,"command");
+        if(cs.size()==1&&cs.get(0).getTextContent().trim().startsWith("PLACEHOLDER "))sys.replaceChild(cmd,cs.get(0));else if(cs.isEmpty())sys.appendChild(cmd);else sys.insertBefore(cmd,cs.get(cs.size()-1).getNextSibling());
+        Config result=new Config(newRules,serialize(sd));if(!result.validate().ok())throw new IOException(result.validate().detail());return result;
     }
     public Config profile(boolean saf)throws Exception{
         // Preserve the exact bytes/format of all non-RetroArch commands and the rules document.

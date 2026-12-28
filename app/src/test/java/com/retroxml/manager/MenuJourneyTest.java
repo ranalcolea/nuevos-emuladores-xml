@@ -103,5 +103,50 @@ public class MenuJourneyTest {
         xml(1);editor(a.getWindow().getDecorView()).setText("<systemList/>");click("Aceptar cambios");has("Editar configuración");
         com.retroxml.manager.Config repaired=Storage.readZip(new java.io.FileInputStream(new java.io.File(a.getFilesDir(),"draft.zip")));assertTrue(repaired.validate().ok());assertEquals("<ruleList/>",repaired.rules);
     }
+    void openWizard(String pkg,String cls,String name)throws Exception{
+        android.content.pm.ApplicationInfo ai=new android.content.pm.ApplicationInfo();ai.packageName=pkg;
+        Detector.App fake=new Detector.App(ai,name,true);Detector.Candidate ca=new Detector.Candidate(pkg+"/"+cls,"Prueba",100,true,false);
+        java.lang.reflect.Method method=MainActivity.class.getDeclaredMethod("wizard",Detector.App.class,Detector.Candidate.class);method.setAccessible(true);method.invoke(a,fake,ca);
+    }
+    void selectWizardSystem(String id)throws Exception{
+        click("Elegir sistema");AlertDialog dialog=ShadowAlertDialog.getLatestAlertDialog();
+        EditText search=widget(dialog.getWindow().getDecorView(),EditText.class);search.setText(id+" ·");idle();
+        ListView list=widget(dialog.getWindow().getDecorView(),ListView.class);int selected=-1;for(int j=0;j<list.getAdapter().getCount();j++)if(list.getAdapter().getItem(j).toString().startsWith(id+" ·"))selected=j;assertTrue(selected>=0);
+        list.performItemClick(list.getAdapter().getView(selected,null,list),selected,selected);idle();
+    }
+    @Test public void wizardSavesSelectedEdenVariantAsExclusiveAlternative()throws Exception{
+        String pkg="dev.legacy.eden_emulator",cls="org.yuzu.yuzu_emu.activities.EmulationActivity";
+        com.retroxml.manager.Config base=new com.retroxml.manager.Config(com.retroxml.manager.Config.read(a.getAssets().open("catalog/es_find_rules.xml")),com.retroxml.manager.Config.read(a.getAssets().open("catalog/es_systems.xml")));
+        openWizard(pkg,cls,"Eden Legacy");
+        WizardPlan p=new WizardPlan(base,pkg+"/"+cls,"Eden Legacy");assertFalse(p.ruleId.equals("EDEN"));
+        click("Añadir a ES-DE");AlertDialog confirmation=ShadowAlertDialog.getLatestAlertDialog();
+        String message=String.valueOf(org.robolectric.Shadows.shadowOf(confirmation).getMessage());assertTrue(message.contains(pkg+"/"+cls));assertTrue(message.contains("%EMULATOR_"+p.ruleId+"%"));assertTrue(message.contains("%ACTION%=android.nfc.action.TECH_DISCOVERED"));
+        confirmation.getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();has("Tu configuración ES-DE");
+        com.retroxml.manager.Config draft=Storage.readZip(new java.io.FileInputStream(new java.io.File(a.getFilesDir(),"draft.zip")));
+        assertEquals(java.util.Collections.singletonList(pkg+"/"+cls),draft.emulatorEntries().get(p.ruleId));assertEquals(base.emulatorEntries().get("EDEN"),draft.emulatorEntries().get("EDEN"));assertEquals(base.commandsFor("switch").size()+1,draft.commandsFor("switch").size());
+        openWizard(pkg,cls,"Eden Legacy");click("Añadir a ES-DE");has("Tu configuración ES-DE");
+        com.retroxml.manager.Config same=Storage.readZip(new java.io.FileInputStream(new java.io.File(a.getFilesDir(),"draft.zip")));assertEquals(draft.rules,same.rules);assertEquals(draft.systems,same.systems);
+    }
+    @Test public void wizardRequiresCoreChoiceForRetroArch()throws Exception{
+        openWizard("com.retroarch.aarch64","com.retroarch.browser.retroactivity.RetroActivityFuture","RetroArch 64");
+        selectWizardSystem("snes");has("Elegir comando del catálogo");click("Añadir a ES-DE");has("NUEVO LANZAMIENTO");assertFalse(new java.io.File(a.getFilesDir(),"draft.zip").exists());
+        click("Elegir comando del catálogo");AlertDialog chooser=ShadowAlertDialog.getLatestAlertDialog();ListView list=chooser.getListView();if(list==null)list=widget(chooser.getWindow().getDecorView(),ListView.class);
+        assertNotNull(list);assertTrue(list.getAdapter().getCount()>1);
+        list.performItemClick(list.getAdapter().getView(0,null,list),0,0);idle();click("Añadir a ES-DE");
+        AlertDialog confirm=ShadowAlertDialog.getLatestAlertDialog();assertTrue(String.valueOf(org.robolectric.Shadows.shadowOf(confirm).getMessage()).contains("%EXTRA_LIBRETRO%="));
+        confirm.getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();has("Tu configuración ES-DE");
+    }
+    @Test public void changingArgumentsDoesNotShowOldVerification()throws Exception{
+        String pkg="dev.legacy.eden_emulator",cls="org.yuzu.yuzu_emu.activities.EmulationActivity";
+        openWizard(pkg,cls,"Eden Legacy");
+        java.lang.reflect.Field commandField=MainActivity.class.getDeclaredField("cmdField");commandField.setAccessible(true);EditText command=(EditText)commandField.get(a);
+        java.lang.reflect.Field statusField=MainActivity.class.getDeclaredField("testLabel");statusField.setAccessible(true);TextView status=(TextView)statusField.get(a);
+        String original=command.getText().toString();java.lang.reflect.Method key=MainActivity.class.getDeclaredMethod("testKey",String.class,String.class);key.setAccessible(true);
+        String verified=(String)key.invoke(a,pkg+"/"+cls,original);
+        a.getPreferences(0).edit().putBoolean("verified:"+verified,true).commit();
+        command.setText(original+" ");idle();assertTrue(status.getText().toString().contains("Comando probado localmente"));
+        command.setText(original.replace("%ROMPROVIDER%","%ROMSAF%"));idle();assertTrue(status.getText().toString().contains("no probado"));
+        command.setText(original);idle();assertTrue(status.getText().toString().contains("Comando probado localmente"));
+    }
     @Test public void managerOpensSystemChooser(){click("Editar");click("Sistemas y consolas");assertNotNull(ShadowAlertDialog.getLatestAlertDialog());ShadowAlertDialog.getLatestAlertDialog().getButton(DialogInterface.BUTTON_NEGATIVE).performClick();idle();has("Editar configuración");}
 }
