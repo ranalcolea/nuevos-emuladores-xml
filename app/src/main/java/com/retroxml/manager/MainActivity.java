@@ -181,7 +181,7 @@ public class MainActivity extends Activity {
                     if(selected.isEmpty()){msg("No has seleccionado ningún sistema.");return;}
                     Config before=work;
                     async("Importando sistemas y dependencias",()->before.importSystemsFrom(source,selected),result->{
-                        String detail=result.summary()+"\\n\\nSe conservarán los XML actuales y sus comandos. Las rutas ROM se copian tal como aparecen en el origen; compruébalas antes de guardar.";
+                        String detail=result.summary()+"\n\nSe conservarán los XML actuales y sus comandos. Las rutas ROM se copian tal como aparecen en el origen; compruébalas antes de guardar.";
                         new AlertDialog.Builder(this).setTitle("Vista previa de importación").setMessage(detail)
                             .setPositiveButton("Añadir al borrador",(d,w)->{try{storage.snapshot(work);draft(result.config,"Importación de sistemas externos");render("Editar");msg("Sistemas añadidos al borrador. Revisa las rutas antes de guardar.");}catch(Exception e){error(e);}})
                             .setNegativeButton("Cancelar",null).show();
@@ -660,7 +660,7 @@ public class MainActivity extends Activity {
             }));
             if(unchanged)body.addView(text("No hay originales pendientes de añadir.",14,TEAL,false));
             button(body,"Cancelar",MUTED,()->navigate("Editar"));
-            ListView changes=new ListView(this);String[] lines=diff.split("\\n");
+            ListView changes=new ListView(this);String[] lines=diff.split("\n");
             changes.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_list_item_1,lines){
                 @Override public View getView(int i,View recycled,ViewGroup parent){String line=getItem(i);TextView row=recycled instanceof TextView?(TextView)recycled:text("",13,MUTED,false);row.setText(line);row.setTextColor(line.startsWith("+")?TEAL:line.startsWith("~")?GOLD:line.startsWith("-")?PINK:MUTED);row.setPadding(0,dp(5),0,dp(5));return row;}
             });
