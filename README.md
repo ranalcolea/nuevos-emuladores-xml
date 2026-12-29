@@ -1,7 +1,21 @@
-# RetroXML · ES-DE (edición genérica 1.19)
+# RetroXML · ES-DE (edición genérica 1.20)
 
 Gestor independiente para configuraciones Android de ES-DE. Interfaz retro, sin personalizaciones ni cuentas preconfiguradas.
 [APK anterior de la versión 1.18](apk/RetroXML-Generico-1.18.apk). Android 8 o posterior. Paquete `com.retroxml.manager.generic`, firma de pruebas propia de la edición genérica.
+
+## Añadir sin escribir XML en 1.20
+
+En **Inicio → Añadir emuladores y núcleos**, elige una fuente o reutiliza un comando del borrador. Puedes seleccionar varios sistemas y revisar el comando antes de confirmar. El detector también permite elegir varios destinos. Para un núcleo nuevo indica su nombre y el archivo .so instalado. Comprueba las rutas específicas del sistema de origen y la compatibilidad de cada destino. La app no instala emuladores ni núcleos.
+
+**Añadir emulador a mano** permite configurar incluso una app que aún no está instalada. Escribe un nombre y el paquete/actividad Android o elige una regla existente. Se propone una plantilla SAF editable. Puedes cambiarla, escribir argumentos o pegar un comando completo. Marca los sistemas y revisa la regla y el comando antes de añadirlos al borrador. Una regla nueva se crea solo al confirmar algún destino.
+
+Las comparaciones oficiales respetan los juegos de PC numerados que ya tienen carpeta propia y el mismo comando y etiqueta. Puedes copiar dichos comandos a otros sistemas de forma explícita.
+
+En **Editar → Elegir novedades de GitLab** se compara la última revisión de la carpeta Android con el borrador. **Historial oficial de Android** permite avanzar por páginas de 20 revisiones, elegir una fecha y examinar las incorporaciones frente al primer padre. Una opción histórica puede haber sido retirada. Si falta la pareja de XML anterior, la comparación usa la revisión completa y lo indica. Sin conexión puedes comparar con el catálogo incluido.
+
+Pulsa **Añadir** u **Omitir** en cada propuesta. Puedes volver atrás o cambiar las marcas desde **Ver lista**. La selección solo dura durante la revisión. Al confirmar **Al borrador** se guarda una copia previa y se incluyen las reglas necesarias. Revisa los cambios antes de guardar en ES-DE. Las variantes con etiqueta ocupada y los comandos personalizados se conservan. El perfil SAF se usa para los nuevos comandos oficiales de RetroArch cuando todos los argumentos de RetroArch reconocidos en el borrador son SAF. En perfiles mixtos se usa Normal para las nuevas plantillas.
+
+En **Añadir sistema** puedes importar un sistema completo del catálogo incluido o copiar uno de los tuyos. La copia conserva los comandos y genera una ruta a partir del identificador nuevo. Revisa las referencias a carpetas originales. No se mueven ROMs.
 
 ## Reparación guiada en 1.19
 

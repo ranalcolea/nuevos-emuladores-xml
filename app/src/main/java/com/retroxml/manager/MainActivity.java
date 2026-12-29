@@ -122,7 +122,7 @@ public class MainActivity extends Activity {
         root.setOnApplyWindowInsetsListener((v,in)->{v.setPadding(0,in.getSystemWindowInsetTop(),0,in.getSystemWindowInsetBottom());return in;});
         LinearLayout banner=new LinearLayout(this);banner.setGravity(Gravity.CENTER_VERTICAL);banner.setPadding(dp(16),dp(12),dp(16),dp(12));banner.setBackground(box(0xff171831,0,0));root.addView(banner,new LinearLayout.LayoutParams(-1,-2));
         ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.esde_logo);logo.setContentDescription("Logo ES-DE");banner.addView(logo,new LinearLayout.LayoutParams(dp(54),dp(54)));
-        LinearLayout title=new LinearLayout(this);title.setOrientation(1);title.setPadding(dp(12),0,0,0);title.addView(text("RETRO XML",24,PINK,true));title.addView(text("ES-DE · 1.19",12,TEAL,true));banner.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        LinearLayout title=new LinearLayout(this);title.setOrientation(1);title.setPadding(dp(12),0,0,0);title.addView(text("RETRO XML",24,PINK,true));title.addView(text("ES-DE · 1.20",12,TEAL,true));banner.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         bar=new LinearLayout(this);bar.setPadding(dp(7),dp(7),dp(7),dp(7));
         for(String p:new String[]{"Inicio","Detectar","Editar","Copias"}){TextView b=text(p.equals("Detectar")?"Emuladores":p,12,p.equals(page)?TEAL:MUTED,true);b.setGravity(Gravity.CENTER);b.setMinHeight(dp(45));b.setBackground(box(p.equals(page)?0xff24354b:CARD,p.equals(page)?TEAL:0xff35405e,7));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(45),1);lp.setMargins(dp(2),0,dp(2),0);bar.addView(b,lp);b.setOnClickListener(v->navigate(p));}
         root.addView(bar,new LinearLayout.LayoutParams(-1,-2));scroll=new ScrollView(this);scroll.setFillViewport(true);body=new LinearLayout(this);body.setOrientation(1);body.setPadding(dp(15),dp(10),dp(15),dp(24));scroll.addView(body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));setContentView(root);root.requestApplyInsets();
@@ -145,6 +145,7 @@ public class MainActivity extends Activity {
             if(directory!=null)c.addView(text(base==null?"Recarga la carpeta antes de guardar":storage.same(base,work)?"Sin cambios pendientes":"Cambios pendientes de guardar",14,GOLD,false));
         }
         button(body,"Abrir mis archivos XML",TEAL,this::openPersonalFiles);
+        button(body,"Añadir emuladores y núcleos",TEAL,this::quickMenu);
         button(body,"Añadir sistema",PINK,this::newSystem);
         button(body,"2. Emuladores instalados",TEAL,()->navigate("Detectar"));
         button(body,"3. Guardar cambios",TEAL,()->{if(directory==null)chooseSaveFolder();else saveToFolder();});
@@ -366,6 +367,7 @@ public class MainActivity extends Activity {
         cmdField.addTextChangedListener(statusWatcher);ruleField.addTextChangedListener(statusWatcher);refreshTestStatus();
         button(c,"Seleccionar ROM local",TEAL,()->beginRomPicker(selected[0]<0?"":Config.systemId(systems.get(selected[0])),lastAuto[0],lastLabel[0],advanced.getVisibility()==View.VISIBLE));
         button(c,"Probar el comando",GOLD,()->testLaunch(test,selected[0]<0?"":Config.systemId(systems.get(selected[0])),lastAuto[0],lastLabel[0],advanced.getVisibility()==View.VISIBLE));
+        button(c,"Añadir a varios sistemas",TEAL,()->detectedDestinations(candidate.component));
         button(c,"Añadir a ES-DE",TEAL,()->{try{
             String id2=ruleField.getText().toString().trim(),label=labelField.getText().toString().trim(),command=cmdField.getText().toString().trim();
             if(selected[0]<0){msg("Elige primero el sistema");return;}
@@ -544,7 +546,10 @@ public class MainActivity extends Activity {
         review.addView(text(report.ok()?"XML válidos · "+report.systems+" sistemas":pending,17,report.ok()?TEAL:GOLD,true));
         review.addView(text("Solo se modifica el borrador hasta guardar.",13,MUTED,false));
         button(review,"Revisar errores y avisos",GOLD,this::validationMenu);
+        button(review,"Elegir novedades de GitLab",TEAL,()->currentCatalog(false));
+        button(review,"Historial oficial de Android",PINK,()->historyPage(new OfficialHistory(),1));
         button(review,"Comparar con originales ES-DE",TEAL,this::completeOfficial);
+        button(body,"Añadir emuladores y núcleos",TEAL,this::quickMenu);
         button(body,"Añadir sistema",TEAL,this::newSystem);
         button(body,"Sistemas y consolas",TEAL,this::manageSystems);
         button(body,"Reglas de emuladores",PINK,this::rulesMenu);
@@ -729,9 +734,303 @@ public class MainActivity extends Activity {
         button(body,"Crear regla",TEAL,()->{try{draft(work.createRule(id.getText().toString().trim(),Arrays.asList(en.getText().toString().split("\n"))),"Regla creada");render("Editar");}catch(Exception e){error(e);}});
         editGuard=()->id.length()>0||en.length()>0;button(body,"Cancelar",MUTED,()->navigate("Editar"));
     }
+    private Config includedCatalog() throws Exception {
+        return new Config(Config.read(getAssets().open("catalog/es_find_rules.xml")),
+                          Config.read(getAssets().open("catalog/es_systems.xml")));
+    }
+
+    private void quickMenu() {
+        new AlertDialog.Builder(this).setTitle("Añadir sin escribir XML")
+            .setItems(new String[]{"Comparar con GitLab · actualizado","Historial oficial de Android",
+                "Comparar sin conexión","Reutilizar un emulador o núcleo","Nuevo núcleo de RetroArch",
+                "Detectar una app instalada","Copiar un sistema completo","Añadir emulador a mano"},(d,w)->{
+                switch(w) {
+                    case 0: currentCatalog(false); break;
+                    case 1: historyPage(new OfficialHistory(),1); break;
+                    case 2: currentCatalog(true); break;
+                    case 3: reuseCommand(); break;
+                    case 4: coreForm(); break;
+                    case 5: navigate("Detectar"); break;
+                    case 6: copySystem(); break;
+                    case 7: manualEmulator(); break;
+                }
+            }).setNegativeButton("Cancelar",null).show();
+    }
+
+    private void currentCatalog(boolean offline) {
+        Config before=work;
+        async("Buscando novedades",()->{
+            Config catalog;
+            if(offline) catalog=includedCatalog();
+            else {
+                OfficialHistory history=new OfficialHistory();
+                List<OfficialHistory.Revision> rows=history.page(1);
+                if(rows.isEmpty()) throw new IOException("GitLab no devolvió revisiones. Puedes comparar sin conexión.");
+                catalog=history.read(rows.get(0).id);
+            }
+            Additions plan=new Additions(before,catalog);
+            plan.compare(null,false);
+            return plan;
+        },plan->review(plan,offline?"Catálogo incluido":"ES-DE Android · GitLab",true,null));
+    }
+
+    private void historyPage(OfficialHistory history,int page) {
+        async("Leyendo historial de GitLab",()->history.page(page),rows->{
+            if(rows.isEmpty()){info("Historial","Has llegado al final del historial disponible.");return;}
+            List<String> titles=new ArrayList<>();
+            for(OfficialHistory.Revision rev:rows) titles.add(rev.title);
+            AlertDialog.Builder menu=new AlertDialog.Builder(this).setTitle("ES-DE Android · página "+page)
+                .setItems(titles.toArray(new String[0]),(d,w)->revision(history,page,rows,w))
+                .setNegativeButton("Cerrar",null);
+            if(page>1) menu.setNeutralButton("Más recientes",(d,w)->historyPage(history,page-1));
+            if(rows.size()==OfficialHistory.SIZE) menu.setPositiveButton("Más antiguas",(d,w)->historyPage(history,page+1));
+            menu.show();
+        });
+    }
+
+    private void revision(OfficialHistory history,int page,List<OfficialHistory.Revision> rows,int index) {
+        OfficialHistory.Revision rev=rows.get(index);
+        Config before=work;
+        Runnable older=()->{
+            if(index+1<rows.size()) revision(history,page,rows,index+1);
+            else if(rows.size()==OfficialHistory.SIZE) historyPage(history,page+1);
+            else info("Historial","Fin de las revisiones disponibles.");
+        };
+        async("Comparando "+rev.id.substring(0,8),()->{
+            Additions plan=new Additions(before,history.read(rev.id));
+            Config previous=null;
+            if(!rev.parent.isEmpty()) {
+                try { previous=history.read(rev.parent); }
+                catch(IOException e) {
+                    if(!"La fuente respondió HTTP 404".equals(e.getMessage())) throw e;
+                    plan.protectedRows.add("No hay pareja de XML anterior. Se compara toda esta versión con el borrador.");
+                }
+            }
+            plan.compare(previous,false);
+            return plan;
+        },plan->review(plan,rev.title+"\nVersión histórica. Puede incluir opciones retiradas.",true,older));
+    }
+
+    private void copySystem() {
+        try {
+            List<String> systems=work.systemLabels();
+            searchableChoice("Copiar con todos sus emuladores",systems,i->duplicateSystem(Config.systemId(systems.get(i))));
+        } catch(Exception e){error(e);}
+    }
+
+    private void reuseCommand() {
+        Config before=work;
+        async("Leyendo tus emuladores",()->new Additions(before,before).templates(),choices->{
+            if(choices.isEmpty()){info("Emuladores","No hay comandos para reutilizar. Prueba el catálogo o el detector.");return;}
+            List<String> labels=new ArrayList<>();
+            for(Additions.Item i:choices) labels.add(i.label+" · "+i.system+"\n"+i.command);
+            searchableChoice("Elige un comando de tu borrador",labels,n->{
+                Additions.Item i=choices.get(n);
+                async("Buscando destinos",()->{
+                    Additions plan=new Additions(before,before);
+                    plan.destinations(i.label,i.command);
+                    return plan;
+                },plan->review(plan,i.label+"\nSe copiarán los argumentos exactos. Comprueba las rutas y los formatos.",false,null));
+            });
+        });
+    }
+
+    private void detectedDestinations(String component) {
+        final Config before=work;
+        String id=ruleField.getText().toString().trim(),label=labelField.getText().toString().trim();
+        String command=cmdField.getText().toString().trim();
+        if(!id.equals(Config.firstRule(command)) || id.isEmpty()){msg("Elige un comando para esta actividad.");return;}
+        async("Preparando destinos",()->{
+            Config source=before;
+            if(!before.exclusiveRule(id,component))
+                source=before.createRule(id,Collections.singletonList(component));
+            Additions plan=new Additions(before,source);
+            plan.destinations(label,command);
+            return plan;
+        },plan->review(plan,label+"\n"+component+"\nPrueba la compatibilidad en cada sistema.",false,null));
+    }
+
+    private void manualEmulator() {
+        render("Comando");
+        heading("Añadir a mano","No hace falta instalar la app. Introduce su actividad Android o elige una regla guardada.");
+        Config before=work;
+        EditText label=field(body,"Nombre visible en ES-DE","",false);
+        EditText component=field(body,"Paquete/actividad Android","",false);
+        component.setHint("com.ejemplo.app/.MainActivity");
+        EditText id=field(body,"Regla (automática si se deja vacía)","",false);
+        button(body,"Usar una regla existente",PINK,()->{
+            try {
+                List<String> keys=new ArrayList<>(before.emulatorEntries().keySet());
+                if(keys.isEmpty()){msg("Aún no hay reglas. Escribe el paquete y la actividad.");return;}
+                searchableChoice("Regla de emulador",keys,i->{
+                    Runnable change=()->{id.setText(keys.get(i));component.setText("");};
+                    if(component.length()>0) confirm("Usar regla guardada","Se usará su actividad en lugar de la que escribiste.",change);
+                    else change.run();
+                });
+            } catch(Exception e){error(e);}
+        });
+        String[] names={"Abrir juego con SAF","Abrir mediante FileProvider","Abrir por ruta física","Solo abrir el menú"};
+        String view="%ACTION%=android.intent.action.VIEW %DATA%=";
+        String[] values={view+"%ROMSAF%",view+"%ROMPROVIDER%",view+"%ROM%","%ACTION%=android.intent.action.MAIN"};
+        body.addView(text("Elige una plantilla o escribe los argumentos. Si pegas un comando completo se respetará su regla.",14,MUTED,false));
+        EditText command=field(body,"Argumentos o comando completo",values[0],true);
+        button(body,"Elegir plantilla",PINK,()->new AlertDialog.Builder(this).setTitle("Cómo abrir el juego")
+            .setItems(names,(d,i)->{
+                if(!Arrays.asList(values).contains(command.getText().toString()) && command.length()>0)
+                    confirm("Cambiar plantilla","¿Sustituir el comando escrito?",()->command.setText(values[i]));
+                else command.setText(values[i]);
+            }).setNegativeButton("Cancelar",null).show());
+        button(body,"Elegir uno o varios sistemas",TEAL,()->{
+            String name=label.getText().toString().trim(),rule=id.getText().toString().trim();
+            String activity=component.getText().toString().trim(),args=command.getText().toString().trim();
+            if(args.isEmpty()){msg("Elige una plantilla o escribe el comando completo.");return;}
+            async("Preparando comando",()->Additions.manual(before,name,rule,activity,args),
+                plan->review(plan,name+"\nSelecciona los sistemas de destino. Comando sin probar.",false,null));
+        });
+        editGuard=()->label.length()>0 || component.length()>0 || id.length()>0 || !values[0].equals(command.getText().toString());
+        button(body,"Cancelar",MUTED,()->navigate("Editar"));
+    }
+
+    private void coreForm() {
+        LinearLayout form=new LinearLayout(this);form.setOrientation(1);form.setPadding(dp(16),dp(12),dp(16),dp(12));
+        EditText name=field(form,"Nombre visible","",false),file=field(form,"Archivo del núcleo instalado","",false);
+        file.setHint("ejemplo_libretro_android.so");
+        ScrollView container=new ScrollView(this);container.addView(form);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Nuevo núcleo de RetroArch")
+            .setView(container).setNegativeButton("Cancelar",null).setPositiveButton("Elegir sistemas",null).show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            Config before=work;
+            String label=name.getText().toString().trim(),filename=file.getText().toString().trim();
+            async("Preparando núcleo",()->{
+                Additions plan=new Additions(before,includedCatalog());
+                plan.core(label,filename);
+                return plan;
+            },plan->{dialog.dismiss();review(plan,label+"\nSelecciona los sistemas compatibles. El núcleo debe estar instalado.",false,null);});
+        });
+    }
+
+    private void review(Additions plan,String title,boolean guided,Runnable older) {
+        if(work!=plan.base || isDestroyed()) return;
+        new Review(plan,title,older).open(guided);
+    }
+
+    private final class Review {
+        final Additions plan;
+        final String title;
+        final Runnable older;
+        final Set<Additions.Item> selected=new LinkedHashSet<>();
+        Review(Additions plan,String title,Runnable older){this.plan=plan;this.title=title;this.older=older;}
+
+        void open(boolean guided) {
+            if(plan.items.isEmpty()) {
+                AlertDialog.Builder end=new AlertDialog.Builder(MainActivity.this).setTitle("Sin novedades para añadir")
+                    .setMessage(title+notes()).setNegativeButton("Cerrar",null);
+                if(older!=null) end.setPositiveButton("Revisión anterior",(d,w)->older.run());
+                end.show();
+            } else if(guided) step(0);
+            else list();
+        }
+
+        String notes() {
+            if(plan.protectedRows.isEmpty()) return "";
+            return "\n\nConservados sin cambios\n"+String.join("\n",plan.protectedRows);
+        }
+
+        void step(int index) {
+            if(index==plan.items.size()){preview();return;}
+            Additions.Item item=plan.items.get(index);
+            LinearLayout panel=new LinearLayout(MainActivity.this);panel.setOrientation(1);
+            panel.setPadding(dp(18),dp(10),dp(18),dp(10));
+            panel.addView(text(title,13,MUTED,false));gap(panel,8);
+            panel.addView(text(item.title(),17,TEAL,true));gap(panel,8);
+            panel.addView(text(plan.describe(item),14,TEXT,false));
+            if(selected.contains(item)) panel.addView(text("Marcado para añadir",14,GOLD,true));
+            ScrollView wrap=new ScrollView(MainActivity.this);wrap.setBackgroundColor(BG);wrap.addView(panel);
+            AlertDialog dialog=new AlertDialog.Builder(MainActivity.this)
+                .setTitle((index+1)+" de "+plan.items.size()+" · "+selected.size()+" marcados")
+                .setView(wrap).setNegativeButton("Omitir",(d,w)->{selected.remove(item);step(index+1);})
+                .setPositiveButton("Añadir",(d,w)->{selected.add(item);step(index+1);})
+                .setNeutralButton("Ver lista",(d,w)->list()).create();
+            if(index>0) button(panel,"Volver al anterior",MUTED,()->{dialog.dismiss();step(index-1);});
+            dialog.show();
+        }
+
+        void list() {
+            LinearLayout panel=new LinearLayout(MainActivity.this);panel.setOrientation(1);
+            EditText search=new EditText(MainActivity.this);search.setHint("Buscar sistema o emulador");search.setSingleLine(true);panel.addView(search);
+            ListView list=new ListView(MainActivity.this);panel.addView(list,new LinearLayout.LayoutParams(-1,dp(280)));
+            list.setChoiceMode(ListView.CHOICE_MODE_MULTIPLE);
+            List<Additions.Item> visible=new ArrayList<>();
+            ArrayAdapter<String> rows=new ArrayAdapter<>(MainActivity.this,android.R.layout.simple_list_item_multiple_choice,new ArrayList<String>());
+            list.setAdapter(rows);
+            Runnable update=()->{
+                String term=search.getText().toString().toLowerCase(Locale.ROOT).trim();
+                visible.clear();list.clearChoices();rows.setNotifyOnChange(false);rows.clear();
+                for(Additions.Item item:plan.items) {
+                    String row=item.title()+(item.entry.isEmpty()?"":"\n"+item.entry);
+                    if(!item.system.isEmpty() && item.template==null) {
+                        String full=plan.fullName(item.system);
+                        if(!full.isEmpty()) row+="\n"+full;
+                    }
+                    if(row.toLowerCase(Locale.ROOT).contains(term)){visible.add(item);rows.add(row);}
+                }
+                rows.notifyDataSetChanged();
+                for(int n=0;n<visible.size();n++) list.setItemChecked(n,selected.contains(visible.get(n)));
+            };
+            search.addTextChangedListener(new android.text.TextWatcher(){
+                public void beforeTextChanged(CharSequence t,int st,int count,int after){}
+                public void onTextChanged(CharSequence t,int st,int before,int count){update.run();}
+                public void afterTextChanged(android.text.Editable t){}
+            });
+            list.setOnItemClickListener((p,v,n,id)->{
+                if(list.isItemChecked(n)) selected.add(visible.get(n));else selected.remove(visible.get(n));
+            });
+            update.run();
+            new AlertDialog.Builder(MainActivity.this).setTitle(title).setView(panel)
+                .setPositiveButton("Revisar",(d,w)->preview()).setNeutralButton("Uno a uno",(d,w)->step(0))
+                .setNegativeButton("Cancelar",null).show();
+        }
+
+        void preview() {
+            StringBuilder s=new StringBuilder(title);
+            for(Additions.Item item:selected) s.append("\n\n+ ").append(item.title()).append("\n").append(plan.describe(item));
+            if(selected.isEmpty()) s.append("\n\nNo se ha seleccionado nada.");
+            s.append(notes());
+            AlertDialog.Builder dialog=new AlertDialog.Builder(MainActivity.this)
+                .setTitle(selected.size()+" para añadir al borrador").setMessage(s)
+                .setNeutralButton("Cambiar",(d,w)->list()).setNegativeButton("Cancelar",null);
+            if(!selected.isEmpty()) {
+                s.append("\n\nSe guardará una copia previa. ES-DE solo cambiará al guardar expresamente.");
+                dialog.setMessage(s).setPositiveButton("Al borrador",(d,w)->async("Comprobando selección",()->plan.apply(selected),next->{
+                    if(work!=plan.base || isDestroyed()) return;
+                    storage.snapshot(work);
+                    saveLocal("draft.zip",next);work=next;activeSource="Selección de emuladores y sistemas";
+                    render("Editar");msg("Borrador actualizado");
+                    if(older!=null) confirm("Historial","¿Revisar el cambio anterior?",older);
+                }));
+            } else if(older!=null) dialog.setPositiveButton("Revisión anterior",(d,w)->older.run());
+            dialog.show();
+        }
+    }
+
     private void newSystem(){systemForm(null);}
     private void systemForm(String old){
-        render("Sistema");body.removeAllViews();heading(old==null?"NUEVO SISTEMA":"EDITAR SISTEMA",old==null?"Crea una consola y sus propiedades. Luego puedes detectar el emulador o escribir el comando.":"Solo se cambian datos del XML; las carpetas y ROMs no se mueven.");
+        render("Sistema");body.removeAllViews();heading(old==null?"NUEVO SISTEMA":"EDITAR SISTEMA",old==null?"Importa un sistema completo, copia uno de los tuyos o rellena el formulario.":"Solo se cambian datos del XML; las carpetas y ROMs no se mueven.");
+        if(old==null) {
+            button(body,"Importar sistemas del catálogo",TEAL,()->{
+                Config before=work;
+                Runnable load=()->async("Buscando sistemas",()->{
+                    Additions plan=new Additions(before,includedCatalog());
+                    plan.compare(null,true); return plan;
+                },plan->review(plan,"Sistemas completos del catálogo incluido",false,null));
+                if(editGuard.getAsBoolean()) confirm("Cambiar de método","Al aplicar el catálogo se descartará este formulario.",load);
+                else load.run();
+            });
+            button(body,"Copiar un sistema con todos sus emuladores",PINK,()->{
+                if(editGuard.getAsBoolean()) confirm("Cambiar de método","Al duplicar se descartará este formulario.",this::copySystem);
+                else copySystem();
+            });
+        }
         String[] m={"","","",".zip .ZIP","",""};try{if(old!=null)m=work.systemMetadata(old);}catch(Exception ex){error(ex);return;}
         final String[] before=m;
         EditText full=field(body,"Nombre del sistema",m[1],false);

@@ -541,6 +541,31 @@ public final class Config {
         public Config config; public int rules,entries,systems,commands,conflicts,repaired,emptyBlocks;
         public String summary(){return "Añade: "+rules+" reglas, "+entries+" componentes, "+systems+" sistemas, "+commands+" comandos. Conflictos conservados sin reemplazar: "+conflicts+(repaired+emptyBlocks==0?"":"\nCampos rellenados: "+repaired+" · elementos retirados: "+emptyBlocks);}
     }
+    // A numbered title may already have its own PC folder. Match the actual command
+    // and label there, never just the core shared by several unrelated platforms.
+    private static final Pattern NUMBERED=Pattern.compile("^(.+?)([0-9]+)$");
+    static Set<String> separateLaunches(Element root) {
+        Set<String> covered=new HashSet<>();
+        for(Element s:children(root,"system")) {
+            String name=value(s,"name").toLowerCase(Locale.ROOT).replaceAll("[ _-]","");
+            Matcher m=NUMBERED.matcher(name);
+            if(!m.matches() || !Arrays.asList(value(s,"platform").split("\\s*,\\s*")).contains("pc")) continue;
+            String folder=value(s,"path");
+            if(!folder.substring(folder.lastIndexOf('/')+1).toLowerCase(Locale.ROOT).replaceAll("[ _-]","").equals(name)) continue;
+            for(Element c:children(s,"command")) {
+                String label=c.getAttribute("label").toLowerCase(Locale.ROOT).replaceAll("[ _-]","");
+                if(plainCommand(c) && label.contains(name) && !firstRule(c.getTextContent()).isEmpty())
+                    covered.add(m.group(1)+"\n"+c.getAttribute("label")+"\n"+c.getTextContent().trim());
+            }
+        }
+        return covered;
+    }
+    static boolean alreadySeparate(Set<String> covered,Element system,Element command) {
+        if(covered.isEmpty() || !Arrays.asList(value(system,"platform").split("\\s*,\\s*")).contains("pc")) return false;
+        String id=value(system,"name").toLowerCase(Locale.ROOT).replaceAll("[ _-]","");
+        return covered.contains(id+"\n"+command.getAttribute("label")+"\n"+command.getTextContent().trim());
+    }
+
     /** Complete a syntactically readable local catalogue from the pinned official pair.
      * Existing nonempty metadata, command labels, and component order always win.
      * Only literal empty blocks and unambiguous holes matching the official catalogue
@@ -556,6 +581,7 @@ public final class Config {
         int removed=0,filled=0;boolean rulesChanged=false,systemsChanged=false,sourceChanged=false;
         for(Element e:children(rr,"emulator"))if(emptySystem(e)){rr.removeChild(e);removed++;rulesChanged=true;}
         for(Element e:children(sr,"system"))if(emptySystem(e)){sr.removeChild(e);removed++;systemsChanged=true;}
+        Set<String> covered=separateLaunches(sr);
         // Match a named system only; never guess where unnamed custom content belongs.
         for(Element original:children(os.getDocumentElement(),"system")){
             String name=value(original,"name");if(name.isEmpty())continue;
@@ -568,6 +594,10 @@ public final class Config {
                 }else if(existing.size()==1&&blankText(existing.get(0))){
                     existing.get(0).setTextContent(originals.get(0).getTextContent());filled++;systemsChanged=true;
                 }
+            }
+            // Filter only the imported copy. Nothing is removed from the user's systems.
+            for(Element c:children(original,"command")) if(alreadySeparate(covered,local,c)) {
+                original.removeChild(c);sourceChanged=true;
             }
             List<Element> localCommands=children(local,"command"),officialCommands=children(original,"command");
             // Defer placeholders until all real commands have been considered.
