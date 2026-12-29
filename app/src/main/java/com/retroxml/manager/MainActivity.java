@@ -127,7 +127,7 @@ public class MainActivity extends Activity {
         for(String p:new String[]{"Inicio","Detectar","Editar","Copias"}){TextView b=text(p.equals("Detectar")?"Emuladores":p,12,p.equals(page)?TEAL:MUTED,true);b.setGravity(Gravity.CENTER);b.setMinHeight(dp(45));b.setBackground(box(p.equals(page)?0xff24354b:CARD,p.equals(page)?TEAL:0xff35405e,7));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(45),1);lp.setMargins(dp(2),0,dp(2),0);bar.addView(b,lp);b.setOnClickListener(v->navigate(p));}
         root.addView(bar,new LinearLayout.LayoutParams(-1,-2));scroll=new ScrollView(this);scroll.setFillViewport(true);body=new LinearLayout(this);body.setOrientation(1);body.setPadding(dp(15),dp(10),dp(15),dp(24));scroll.addView(body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));setContentView(root);root.requestApplyInsets();
         if(work==null){button(body,"Cargar carpeta",TEAL,this::chooseFolder);return;}
-        switch(page){case "Detectar":detectPage();break;case "Editar":editPage();break;case "Sistemas":manageSystems();break;case "Copias":backupPage();break;case "Inicio":homePage();break;default:break;}
+        switch(page){case "Detectar":detectPage();break;case "Editar":editPage();break;case "Copias":backupPage();break;case "Inicio":homePage();break;default:break;}
     }
     private void navigate(String page){if(page.equals(currentPage))return;if(page.equals("Detectar")&&!currentPage.equals("Asistente"))preferredSystem="";if(editGuard.getAsBoolean())confirm("Salir sin aceptar","Los cambios de este formulario no se guardarán.",()->render(page));else render(page);}
     @Override public void onBackPressed(){
@@ -1211,7 +1211,7 @@ public class MainActivity extends Activity {
         try{
             List<String> labels=work.systemLabels();
             if(labels.isEmpty()){info("Sistemas","Todavía no hay sistemas en esta configuración.");return;}
-            render("Sistemas");body.removeAllViews();
+            render("Editar");currentPage="Sistemas";body.removeAllViews();
             heading("Tus sistemas y consolas","Busca una consola por su nombre. Abre una para ver sus opciones y emuladores.");
             body.addView(text(labels.size()+" sistemas disponibles",13,MUTED,false));
             EditText search=new EditText(this);search.setSingleLine(true);search.setHint("Buscar consola, nombre o identificador…");
