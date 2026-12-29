@@ -1,7 +1,9 @@
 # RetroXML · ES-DE (edición genérica 1.20)
 
 Gestor independiente para configuraciones Android de ES-DE. Interfaz retro, sin personalizaciones ni cuentas preconfiguradas.
-[APK anterior de la versión 1.18](apk/RetroXML-Generico-1.18.apk). Android 8 o posterior. Paquete `com.retroxml.manager.generic`, firma de pruebas propia de la edición genérica.
+Android 8 o posterior · Paquete `com.retroxml.manager.generic`.
+
+[Compilaciones y pruebas en GitHub Actions](https://github.com/ranalcolea/nuevos-emuladores-xml/actions/workflows/retroxml-120.yml). En una ejecución correcta de `main`, descarga el artefacto `RetroXML-1.20-debug` y extrae la APK. Se incluye su SHA-256. La firma de depuración de Actions puede diferir de la que tengas instalada. Exporta una copia de tu configuración antes de cambiar de instalación.
 
 ## Añadir sin escribir XML en 1.20
 

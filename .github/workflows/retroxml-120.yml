@@ -1,0 +1,108 @@
+name: RetroXML 1.20
+'on':
+  push:
+    branches: ['main']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '9.3.1'
+          cache-disabled: true
+      - name: Preparar Android SDK
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;36.0.0"
+          ls -1 "$ANDROID_HOME/platforms/"
+          if [ ! -e "$ANDROID_HOME/platforms/android-37" ] && [ -f "$ANDROID_HOME/platforms/android-37.0/android.jar" ]; then
+            ln -s android-37.0 "$ANDROID_HOME/platforms/android-37"
+          fi
+      - name: Pruebas Java de configuración, asistente y almacenamiento
+        run: |
+          set -euo pipefail
+          sdk="$ANDROID_HOME/platforms/android-37/android.jar"
+          classes="$RUNNER_TEMP/retroxml-tests"
+          mkdir -p "$classes"
+          javac -encoding UTF-8 -cp "$sdk" -d "$classes" \
+            app/src/main/java/com/retroxml/manager/{Config,SourceSpec,WizardPlan,Storage,XmlPages}.java \
+            tests/{ConfigTest,WizardPlanTest,StorageTest}.java
+          for suite in ConfigTest WizardPlanTest StorageTest; do
+            java -cp "$classes:$sdk" "com.retroxml.manager.$suite"
+          done
+      - name: Compilar APK y ejecutar Robolectric
+        if: ${{ !cancelled() }}
+        run: gradle --no-daemon --console=plain --continue :app:assembleDebug :app:testDebugUnitTest
+      - name: Verificar APK de depuración y versión
+        if: ${{ !cancelled() && hashFiles('app/build/outputs/apk/debug/app-debug.apk') != '' }}
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          mkdir -p dist
+          apk=dist/RetroXML-Generico-1.20-debug.apk
+          cp app/build/outputs/apk/debug/app-debug.apk "$apk"
+          "$tools/apksigner" verify --verbose --print-certs "$apk"
+          "$tools/aapt" dump badging "$apk" > dist/badging.txt
+          grep -F "package: name='com.retroxml.manager.generic' versionCode='21' versionName='1.20'" dist/badging.txt
+          (cd dist && sha256sum *.apk | tee SHA256SUMS.txt)
+      - name: Comprobar las regresiones de 1.19 y 1.20 y resumir todas las pruebas
+        if: ${{ !cancelled() && hashFiles('app/build/test-results/testDebugUnitTest/TEST-*.xml') != '' }}
+        run: |
+          python3 - <<'PY'
+          import glob, os, xml.etree.ElementTree as ET
+          required = {'choicesPreserveCustomizations', 'historyPinsBothFilesAndLaterPages',
+                      'guidedCommandRepairPersistsOnlyConfirmedProgress',
+                      'guidedRepairOpensComplexCommandAsXml',
+                      'officialPreviewListsTheOnlyRemovalWithoutApplyingIt'}
+          passed = set()
+          results = []
+          for path in sorted(glob.glob('app/build/test-results/testDebugUnitTest/TEST-*.xml')):
+              suite = ET.parse(path).getroot()
+              results.append(suite.attrib)
+              for case in suite.findall('testcase'):
+                  if case.find('failure') is not None or case.find('error') is not None:
+                      print('FALLO',case.get('classname'),case.get('name'),(case.findtext('failure') or case.findtext('error') or '')[:1000])
+                  if case.get('name') not in required:
+                      continue
+                  ok = all(case.find(k) is None for k in ('failure','error','skipped'))
+                  print(case.get('name'), 'OK' if ok else 'NO SUPERADA')
+                  if ok:
+                      passed.add(case.get('name'))
+          totals = {k:sum(int(r.get(k,0)) for r in results) for k in ('tests','failures','errors','skipped')}
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
+              for r in results:
+                  print(r['name'], r['tests'], r['failures'], r['errors'], r.get('skipped',0))
+                  print('-', r['name'], r['tests'], file=summary)
+              print(totals)
+              print(totals, file=summary)
+          if required-passed or totals['failures'] or totals['errors'] or totals['skipped']:
+              raise SystemExit('Revisar los informes. Regresiones pendientes: '+str(sorted(required-passed)))
+          PY
+      - name: Guardar APK verificada
+        if: ${{ !cancelled() && hashFiles('dist/SHA256SUMS.txt') != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: RetroXML-1.20-debug
+          path: dist/
+          if-no-files-found: error
+      - name: Guardar informes de Robolectric
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: Robolectric-1.20
+          path: |
+            app/build/reports/tests/testDebugUnitTest/
+            app/build/test-results/testDebugUnitTest/TEST-*.xml
+          if-no-files-found: warn
