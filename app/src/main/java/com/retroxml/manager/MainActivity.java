@@ -127,11 +127,11 @@ public class MainActivity extends Activity {
         for(String p:new String[]{"Inicio","Detectar","Editar","Copias"}){TextView b=text(p.equals("Detectar")?"Emuladores":p,12,p.equals(page)?TEAL:MUTED,true);b.setGravity(Gravity.CENTER);b.setMinHeight(dp(45));b.setBackground(box(p.equals(page)?0xff24354b:CARD,p.equals(page)?TEAL:0xff35405e,7));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(45),1);lp.setMargins(dp(2),0,dp(2),0);bar.addView(b,lp);b.setOnClickListener(v->navigate(p));}
         root.addView(bar,new LinearLayout.LayoutParams(-1,-2));scroll=new ScrollView(this);scroll.setFillViewport(true);body=new LinearLayout(this);body.setOrientation(1);body.setPadding(dp(15),dp(10),dp(15),dp(24));scroll.addView(body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));setContentView(root);root.requestApplyInsets();
         if(work==null){button(body,"Cargar carpeta",TEAL,this::chooseFolder);return;}
-        switch(page){case "Detectar":detectPage();break;case "Editar":editPage();break;case "Copias":backupPage();break;case "Inicio":homePage();break;default:break;}
+        switch(page){case "Detectar":detectPage();break;case "Editar":editPage();break;case "Sistemas":manageSystems();break;case "Copias":backupPage();break;case "Inicio":homePage();break;default:break;}
     }
     private void navigate(String page){if(page.equals(currentPage))return;if(page.equals("Detectar")&&!currentPage.equals("Asistente"))preferredSystem="";if(editGuard.getAsBoolean())confirm("Salir sin aceptar","Los cambios de este formulario no se guardarán.",()->render(page));else render(page);}
     @Override public void onBackPressed(){
-        switch(currentPage){case "Inicio":super.onBackPressed();break;case "Asistente":navigate("Detectar");break;case "Fuentes":navigate("Inicio");break;case "Comparar":navigate("Editar");break;case "Editar XML":case "Regla":case "Comando":case "Sistema":navigate("Editar");break;default:navigate("Inicio");break;}
+        switch(currentPage){case "Inicio":super.onBackPressed();break;case "Asistente":navigate("Detectar");break;case "Fuentes":navigate("Inicio");break;case "Comparar":case "Sistemas":navigate("Editar");break;case "Editar XML":case "Regla":case "Comando":case "Sistema":navigate("Editar");break;default:navigate("Inicio");break;}
     }
     private void saveControls(LinearLayout panel,Config.Report report){
         String status;
@@ -1197,11 +1197,72 @@ public class MainActivity extends Activity {
         button(body,"Cancelar",MUTED,()->navigate("Editar"));
     }
     private void rulePicker(EditText command){try{List<String> keys=new ArrayList<>(work.emulatorEntries().keySet());searchableChoice("Regla de emulador",keys,w->command.setText("%EMULATOR_"+keys.get(w)+"% %ACTION%=android.intent.action.VIEW %DATA%=%ROMSAF%"));}catch(Exception e){error(e);}}
-    private void manageSystems(){try{List<String> sys=work.systemLabels();searchableChoice("Elige sistema",sys,w->{
-        String id=Config.systemId(sys.get(w));new AlertDialog.Builder(this).setTitle(id).setItems(new String[]{"Editar datos del sistema","Añadir comando manual","Detectar emulador","Ver o editar comandos","Duplicar sistema completo","Eliminar sistema del XML"},(d2,k)->{
-            if(k==0)systemForm(id);else if(k==1)manualCommand(id);else if(k==2){preferredSystem=id;render("Detectar");}else if(k==3)commandsForSystem(id);else if(k==4)duplicateSystem(id);else confirm("Eliminar sistema","Se retira del XML, sin borrar ninguna ROM o carpeta. Guarda el borrador después si quieres aplicar el cambio.",()->{try{draft(work.removeSystem(id),"Sistema eliminado del borrador");render("Editar");}catch(Exception e){error(e);}});
-        }).setNegativeButton("Cancelar",null).show();
-    });}catch(Exception e){error(e);}}
+    private void manageSystems(){
+        try{
+            List<String> labels=work.systemLabels();
+            if(labels.isEmpty()){info("Sistemas","Todavía no hay sistemas en esta configuración.");return;}
+            render("Sistemas");body.removeAllViews();
+            heading("Tus sistemas y consolas","Busca una consola por su nombre. Abre una para ver sus opciones y emuladores.");
+            body.addView(text(labels.size()+" sistemas disponibles",13,MUTED,false));
+            EditText search=new EditText(this);search.setSingleLine(true);search.setHint("Buscar consola, nombre o identificador…");
+            search.setTextColor(TEXT);search.setHintTextColor(MUTED);search.setPadding(dp(12),dp(10),dp(12),dp(10));search.setBackground(box(0xff101529,0xff3d4968,9));
+            body.addView(search,new LinearLayout.LayoutParams(-1,-2));gap(body,8);
+            ListView list=new ListView(this);list.setDivider(box(0xff35405e,0,1));list.setDividerHeight(dp(1));
+            List<Integer> shown=new ArrayList<>();
+            ArrayAdapter<String> adapter=new ArrayAdapter<String>(this,android.R.layout.simple_list_item_2,new ArrayList<String>()){
+                @Override public View getView(int position,View convert,ViewGroup parent){
+                    LinearLayout row=convert instanceof LinearLayout?(LinearLayout)convert:new LinearLayout(MainActivity.this);
+                    row.setOrientation(1);row.setPadding(dp(12),dp(10),dp(12),dp(10));
+                    row.removeAllViews();
+                    String id=shown.get(position)>=0?Config.systemId(labels.get(shown.get(position))):"";
+                    String[] meta;
+                    try{meta=work.systemMetadata(id);}catch(Exception e){meta=new String[]{id,id,"","", "", ""};}
+                    TextView name=text(meta[1].isEmpty()?id:meta[1],16,TEXT,true);
+                    TextView details=text(id+"   ·   "+meta[3],12,MUTED,false);
+                    row.addView(name);row.addView(details);
+                    return row;
+                }
+            };
+            list.setAdapter(adapter);
+            Runnable filter=()->{
+                String q=search.getText().toString().trim().toLowerCase(Locale.ROOT);
+                shown.clear();adapter.clear();
+                for(int i=0;i<labels.size();i++){
+                    String label=labels.get(i);String id=Config.systemId(label);String full=label.substring(label.indexOf(" · ")+3);
+                    try{
+                        String[] m=work.systemMetadata(id);
+                        String hay=(id+" "+full+" "+m[2]+" "+m[3]+" "+m[4]).toLowerCase(Locale.ROOT);
+                        if(hay.contains(q)){shown.add(i);adapter.add(label);}
+                    }catch(Exception ignored){}
+                }
+                adapter.notifyDataSetChanged();
+            };
+            search.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence t,int st,int c,int a){}public void onTextChanged(CharSequence t,int st,int b,int c){filter.run();}public void afterTextChanged(android.text.Editable e){}});
+            list.setOnItemClickListener((parent,v,pos,rowId)->{
+                if(pos<0||pos>=shown.size())return;
+                openSystemActions(Config.systemId(labels.get(shown.get(pos))));
+            });
+            body.addView(list,new LinearLayout.LayoutParams(-1,0,1));
+            button(body,"Volver a editar",MUTED,()->navigate("Editar"));
+            filter.run();
+        }catch(Exception e){error(e);}
+    }
+    private void openSystemActions(String id){
+        try{
+            String[] m=work.systemMetadata(id);List<String> commands=work.commandsFor(id);
+            String full=m[1].isEmpty()?id:m[1];
+            String info="Identificador: "+id+"\\nCarpeta de juegos: "+m[2]+"\\nFormatos: "+m[3]+"\\nAlternativas de emulador: "+commands.size();
+            new AlertDialog.Builder(this).setTitle(full).setMessage(info)
+                .setItems(new String[]{"Editar nombre y datos","Ver o editar emuladores","Añadir otro emulador","Detectar una app para esta consola","Duplicar consola completa","Eliminar consola"},(d,k)->{
+                    if(k==0)systemForm(id);
+                    else if(k==1)commandsForSystem(id);
+                    else if(k==2)manualCommand(id);
+                    else if(k==3){preferredSystem=id;render("Detectar");}
+                    else if(k==4)duplicateSystem(id);
+                    else confirm("Eliminar consola", "Se quitará de la configuración ES-DE. No se borrarán juegos, carpetas ni archivos.",()->{try{draft(work.removeSystem(id),"Sistema eliminado del borrador");render("Editar");}catch(Exception e){error(e);}});
+                }).setNegativeButton("Cerrar",null).show();
+        }catch(Exception e){error(e);}
+    }
     private void duplicateSystem(String old){
         render("Sistema");body.removeAllViews();heading("DUPLICAR SISTEMA",old+" · copia todas las extensiones y comandos, sin copiar ROMs.");
         EditText id=field(body,"Nuevo identificador",old+"-copia",false),full=field(body,"Nuevo nombre visible",old+" copia",false);
