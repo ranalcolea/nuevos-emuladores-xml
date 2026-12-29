@@ -685,7 +685,7 @@ public final class Config {
             Element existing=find(lr,"emulator",sourceId,true);
             String target=sourceId;
             if(existing!=null){
-                if(ruleEntries(existing).equals(ruleEntries(original))){
+                if(existing.isEqualNode(original)){
                     remap.put(sourceId,sourceId);continue;
                 }
                 target=freeId(sourceId,usedRuleIds);
