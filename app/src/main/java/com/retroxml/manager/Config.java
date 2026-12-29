@@ -160,6 +160,14 @@ public final class Config {
         t.setOutputProperty(OutputKeys.ENCODING,"UTF-8");t.setOutputProperty(OutputKeys.INDENT,"no");t.setOutputProperty(OutputKeys.OMIT_XML_DECLARATION,"no");
         StringWriter w=new StringWriter();t.transform(new DOMSource(d),new StreamResult(w));return w.toString();
     }
+    /** One-pass, display-ready metadata for the system browser and import picker. */
+    public List<String[]> systemDetails()throws Exception{
+        List<String[]> result=new ArrayList<>();
+        for(Element e:children(parse(systems).getDocumentElement(),"system")){
+            result.add(new String[]{value(e,"name"),value(e,"fullname"),value(e,"path"),value(e,"extension"),value(e,"platform"),value(e,"theme"),Integer.toString(children(e,"command").size())});
+        }
+        return result;
+    }
     public List<String> systemLabels()throws Exception{
         List<String> l=new ArrayList<>();for(Element e:children(parse(systems).getDocumentElement(),"system")){
             String n=value(e,"name");if(!n.isEmpty())l.add(n+" · "+value(e,"fullname"));
