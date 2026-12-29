@@ -486,4 +486,33 @@ public class MenuJourneyTest {
         com.retroxml.manager.Config saved=Storage.readZip(new java.io.FileInputStream(new java.io.File(a.getFilesDir(),"draft.zip")));
         assertEquals(java.util.Collections.singletonList("\nPLACEHOLDER %ROM%"),saved.commandsFor("consola-auto"));
     }
+    @Test public void adamSuggestionRequiresAcceptanceAndKeepsCustomAlternatives()throws Exception{
+        java.lang.reflect.Field field=MainActivity.class.getDeclaredField("work");field.setAccessible(true);
+        com.retroxml.manager.Config catalog=(com.retroxml.manager.Config)field.get(a);
+        String label="MAME4droid Current [Diskette] (Standalone)";
+        String right=catalog.commandsFor("adam").get(0).split("\n",2)[1];
+        String wrong=right.replace("MAME4DROID-CURRENT%","MAME4DROID-CURRENT");
+        com.retroxml.manager.Config damaged=new com.retroxml.manager.Config(catalog.rules,
+            "<systemList><system><name>adam</name><command label='"+label+"'>"+wrong+
+            "</command><command label='Propio'>launch %ROM%</command></system></systemList>");
+        field.set(a,damaged);
+        click("Editar");click("Revisar errores y avisos");idle();
+        String warning="Falta el signo % después de «MAME4DROID-CURRENT», antes del espacio.";
+        assertTrue(ShadowAlertDialog.getLatestAlertDialog().getListView().getAdapter().getItem(0).toString().contains(warning));
+        option(0);has(warning);has("Corrección propuesta");has("Reparar");
+        java.util.List<EditText> inputs=new java.util.ArrayList<>();fields(a.getWindow().getDecorView(),inputs);
+        EditText command=inputs.get(1);
+        assertEquals(wrong,command.getText().toString());
+        assertEquals(wrong.indexOf(" %ACTION%"),command.getSelectionStart());
+        assertEquals(1,command.getText().getSpans(0,wrong.length(),android.text.style.UnderlineSpan.class).length);
+        View alert=find(warning),repair=find("Reparar");
+        command.setText("cambio manual");idle();
+        assertEquals(View.GONE,alert.getVisibility());assertFalse(repair.isShown());
+        command.setText(wrong);idle();assertEquals(View.VISIBLE,alert.getVisibility());
+        assertSame(damaged,field.get(a));click("Reparar");idle();
+        has("Editar configuración");has("3. Guardar cambios");
+        com.retroxml.manager.Config saved=Storage.readZip(new java.io.FileInputStream(new java.io.File(a.getFilesDir(),"draft.zip")));
+        assertEquals(java.util.Arrays.asList(label+"\n"+right,"Propio\nlaunch %ROM%"),saved.commandsFor("adam"));
+        assertTrue(saved.validate().ok());
+    }
 }

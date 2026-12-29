@@ -459,4 +459,83 @@ public class SafStorageTest {
         confirm.getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();waitDialog("Configuración guardada");
         assertTrue(storage.same(NEXT,storage.load(child)));assertEquals(2,provider.writes);
     }
+    private AlertDialog previewAddition(MainActivity a)throws Exception{
+        provider.seed();
+        String system="<systemList><system><name>demo</name><command>PLACEHOLDER %ROM%</command></system></systemList>";
+        provider.replace(CHILD,Config.SYSTEMS,system);
+        Config source=storage.load(child);
+        java.lang.reflect.Method bind=MainActivity.class.getDeclaredMethod("bindFolder",Uri.class,String.class,Config.class);
+        bind.setAccessible(true);bind.invoke(a,child,CHILD,source);
+        Additions plan=Additions.manual(source,"Prueba","","com.example.demo/.MainActivity","%DATA%=%ROMSAF%");
+        assertEquals(1,plan.items.size());
+        java.lang.reflect.Method review=MainActivity.class.getDeclaredMethod("review",Additions.class,String.class,boolean.class,Runnable.class);
+        review.setAccessible(true);review.invoke(a,plan,"Origen",true,null);
+        waitDialog("1 de 1 · 0 marcados").getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();
+        return waitDialog("1 cambio seleccionado");
+    }
+    private Config savedDraft(MainActivity a)throws Exception{
+        return Storage.readZip(new FileInputStream(new File(a.getFilesDir(),"draft.zip")));
+    }
+    @Test public void reviewedSelectionCanSaveAndSurvivesReopening()throws Exception{
+        MainActivity a=Robolectric.buildActivity(MainActivity.class).setup().get();
+        AlertDialog preview=previewAddition(a);
+        assertEquals("Guardar en ES-DE",preview.getButton(DialogInterface.BUTTON_POSITIVE).getText().toString());
+        preview.getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();
+        AlertDialog confirm=waitDialog("Guardar los dos XML");
+        assertEquals(0,provider.writes);
+        assertTrue(savedDraft(a).systems.contains("%EMULATOR_PRUEBA%"));
+        confirm.getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();
+        waitDialog("Configuración guardada");
+        assertEquals(2,provider.writes);
+        Config external=storage.load(child);
+        assertTrue(external.rules.contains("com.example.demo/.MainActivity"));
+        assertTrue(external.systems.contains("%EMULATOR_PRUEBA%"));
+        assertTrue(storage.same(external,savedDraft(a)));
+        a.finish();idle();
+        MainActivity reopened=Robolectric.buildActivity(MainActivity.class).setup().get();
+        clickLabel(reopened,"Editar");
+        assertNotNull(named(reopened.getWindow().getDecorView(),"Sin cambios pendientes"));
+        clickLabel(reopened,"3. Guardar cambios");waitDialog("Sin cambios pendientes");
+        assertEquals(2,provider.writes);
+    }
+    @Test public void localOnlyThenCancelledSaveKeepsDraftAndOriginalFiles()throws Exception{
+        MainActivity a=Robolectric.buildActivity(MainActivity.class).setup().get();
+        AlertDialog preview=previewAddition(a);
+        Config external=storage.load(child);
+        android.view.View local=named(preview.getWindow().getDecorView(),"Solo borrador local");
+        assertNotNull(local);local.performClick();
+        long end=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(8);
+        while(System.nanoTime()<end){
+            idle();
+            if(named(a.getWindow().getDecorView(),"Cambios pendientes de guardar en "+CHILD)!=null)break;
+            Thread.sleep(25);
+        }
+        assertTrue(savedDraft(a).systems.contains("%EMULATOR_PRUEBA%"));
+        assertTrue(storage.same(external,storage.load(child)));assertEquals(0,provider.writes);
+        clickLabel(a,"3. Guardar cambios");
+        waitDialog("Guardar los dos XML").getButton(DialogInterface.BUTTON_NEGATIVE).performClick();idle();
+        assertTrue(savedDraft(a).systems.contains("%EMULATOR_PRUEBA%"));
+        assertTrue(storage.same(external,storage.load(child)));assertEquals(0,provider.writes);
+    }
+    @Test public void choosingAnotherDestinationKeepsSaveIntentAndDraft()throws Exception{
+        provider.seed();
+        MainActivity a=Robolectric.buildActivity(MainActivity.class).setup().get();
+        java.lang.reflect.Field work=MainActivity.class.getDeclaredField("work");
+        work.setAccessible(true);work.set(a,NEXT);
+        clickLabel(a,"3. Guardar cambios");
+        ShadowActivity.IntentForResult picker=Shadows.shadowOf(a).getNextStartedActivityForResult();
+        assertEquals(Intent.ACTION_OPEN_DOCUMENT_TREE,picker.intent.getAction());
+        java.lang.reflect.Method open=MainActivity.class.getDeclaredMethod("loadFolder",Uri.class);
+        open.setAccessible(true);
+        provider.addDir("primary:otra",ROOT,"otra");
+        open.invoke(a,DocumentsContract.buildDocumentUriUsingTree(root,"primary:otra"));
+        waitDialog("Crear configuración").getButton(DialogInterface.BUTTON_NEUTRAL).performClick();idle();
+        assertNotNull(Shadows.shadowOf(a).getNextStartedActivityForResult());
+        open.invoke(a,root);
+        waitDialog("Abre custom_systems").getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();
+        waitDialog("Guardar los dos XML");
+        assertEquals(0,provider.writes);
+        assertTrue(storage.same(NEXT,savedDraft(a)));
+        assertTrue(storage.same(OLD,storage.load(child)));
+    }
 }

@@ -157,6 +157,7 @@ public class ConfigTest{
     check(provisional.officialDiff(resolved.config,c).contains("- psp · PLACEHOLDER %ROM%"),"Vista previa del provisional retirado");
     guidedRepairs();
     removalPreview();
+    suggestions(c,s);
     System.out.println(n+" pruebas aprobadas");
  }
  static void guidedRepairs()throws Exception{
@@ -233,5 +234,48 @@ public class ConfigTest{
     String changes=gaps.officialDiff(gaps.completeOfficial(catalog).config,catalog);
     check(changes.contains("- Regla vacía")&&changes.contains("- Sistema vacío")&&changes.contains("- R · componente vacío"),
         "Muestra retiradas de sistemas, reglas y componentes vacíos");
+ }
+ static void suggestions(Config official,Config saf)throws Exception{
+    String prefix="<systemList><system><name>adam</name>",suffix="</system></systemList>";
+    String label="MAME4droid Current [Diskette] (Standalone)";
+    String cmd="%EMULATOR_MAME4DROID-CURRENT %ACTION%=android.intent.action.VIEW %EXTRA_cli_params%=\"-rompath '%GAMEDIRRAW%;%ROMPATHRAW%/adam' -flop1 '%ROMRAW%'\" %DATA%=adam";
+    String tag="<command label='"+label+"'>";
+    String xml=prefix+tag+cmd+"</command><command label='Propio'>launch %ROM%</command>"+suffix;
+    Config damaged=new Config(official.rules,xml);
+    check(damaged.validate().errors.size()==1,"Reproduce el delimitador ausente de Adam");
+    Config.MissingPercent issue=Config.missingPercent(cmd);
+    check(issue!=null&&issue.offset==cmd.indexOf(" %ACTION%")&&issue.start==0,"El cursor señala el lugar exacto del signo ausente");
+    Config.Report diagnosis=damaged.validate();
+    check(diagnosis.problems.get(0).title().contains("Falta el signo % después de «MAME4DROID-CURRENT», antes del espacio.")
+        &&diagnosis.problems.get(0).title().contains("comando 1")&&diagnosis.problems.get(0).title().contains(label),
+        "El aviso identifica signo, variable y posición del comando");
+    check(diagnosis.warnings.isEmpty(),"No confunde una variable sin cerrar con una regla ausente");
+    check(Config.missingPercent("  %EMULATOR_TEST").message.contains("al final del comando"),"Detecta el cierre al final");
+    check(Config.missingPercent("x\n%EMULATOR_TEST\t%ROM%").offset=="x\n%EMULATOR_TEST".length(),"Respeta saltos y tabuladores");
+    check(Config.missingPercent("%EMULATOR_TEST% %ROM%")==null,"El aviso desaparece tras cerrar la variable");
+    Config.Suggestion fix=damaged.suggestCommand("adam",0,official);
+    check(fix!=null&&fix.explanation.contains("oficial")&&official.commandsFor("adam").contains(label+"\n"+fix.command),
+        "Propone la variante oficial Diskette del sistema Adam");
+    check(damaged.systems.equals(xml)&&fix.command.equals(cmd.replace("-CURRENT ","-CURRENT% ")),"La vista previa solo propone el signo ausente");
+    Config repaired=damaged.replaceCommand("adam",0,label,fix.command,false);
+    check(repaired.validate().ok()&&repaired.rules.equals(official.rules)&&repaired.commandsFor("adam").get(1).equals("Propio\nlaunch %ROM%"),
+        "Reparar no cambia alternativas ni reglas");
+    check(repaired.suggestCommand("adam",0,official)==null,"No se propone una segunda corrección");
+    String custom=cmd.replace("-flop1","-skip_gameinfo  -flop1");
+    Config mine=new Config(official.rules,xml.replace(cmd,custom));
+    check(mine.suggestCommand("adam",0,official).command.equals(custom.replace("-CURRENT ","-CURRENT% ")),"Respeta argumentos y espacios propios");
+    Config unknown=new Config(official.rules,xml.replace("MAME4DROID-CURRENT","DESCONOCIDO"));
+    check(unknown.suggestCommand("adam",0,official)==null,"No inventa una regla desconocida");
+    Config empty=new Config(official.rules,xml.replace(cmd,""));
+    check(empty.suggestCommand("adam",0,official).command.equals(fix.command),"Rellena un comando vacío por sistema y etiqueta");
+    check(new Config(official.rules,empty.systems.replace(label,"Sin coincidencia")).suggestCommand("adam",0,official)==null,
+        "No escoge el primer emulador por posición");
+    check(new Config(official.rules,empty.systems.replace("Propio",label)).suggestCommand("adam",0,official)==null,
+        "Respeta etiquetas ambiguas");
+    check(new Config(official.rules,empty.systems.replace("</command>","<!-- nota --></command>")).suggestCommand("adam",0,official)==null,
+        "Conserva comandos con contenido XML especial");
+    String core=saf.commandsFor("genesis").get(0).split("\n",2)[1];
+    Config missingCore=new Config(saf.rules,saf.systems.replace(core,""));
+    check(missingCore.suggestCommand("genesis",0,official).command.equals(core),"La propuesta de RetroArch conserva SAF");
  }
 }

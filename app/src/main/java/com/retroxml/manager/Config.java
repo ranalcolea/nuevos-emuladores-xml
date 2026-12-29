@@ -16,7 +16,7 @@ public final class Config {
     public static final String RULES="es_find_rules.xml", SYSTEMS="es_systems.xml";
     public static final int LIMIT=2*1024*1024;
     private static final Pattern REF=Pattern.compile("%EMULATOR_([^%]+)%");
-    private static final Pattern BROKEN=Pattern.compile("%EMULATOR_[A-Za-z0-9_!+.-]+(?:\\s|$)");
+    private static final Pattern BROKEN=Pattern.compile("%EMULATOR_([A-Za-z0-9_!+.-]+)(?=\\s|$)");
     public final String rules, systems;
     public Config(String r,String s){rules=r;systems=s;}
     public static Document parse(String xml) throws Exception {
@@ -133,8 +133,10 @@ public final class Config {
                     index++;r.commands++; String t=c.getTextContent();
                     if(t.trim().isEmpty())r.add(new Problem("Comando vacío: "+n,false,c,1,n,index));
                     if(c.hasAttribute("label")&&!labels.add(c.getAttribute("label")))r.warnings.add("Etiqueta repetida: "+n+" · "+c.getAttribute("label"));
-                    if(BROKEN.matcher(t).find())r.add(new Problem("Variable de emulador incompleta: "+n+" · "+c.getAttribute("label"),false,c,1,n,index));
-                    Matcher m=REF.matcher(t);while(m.find())if(!ids.contains(m.group(1)))r.warnings.add("Regla no incluida en esta copia: "+m.group(1)+" ("+n+")");
+                    MissingPercent issue=missingPercent(t);
+                    if(issue!=null)r.add(new Problem(issue.message+" · "+n+" · "+c.getAttribute("label"),false,c,1,n,index));
+                    // A missing delimiter must not consume the opening % of the next variable.
+                    Matcher m=REF.matcher(issue==null?t:BROKEN.matcher(t).replaceAll("$0%"));while(m.find())if(!ids.contains(m.group(1)))r.warnings.add("Regla no incluida en esta copia: "+m.group(1)+" ("+n+")");
                     RomArgument retro=retroRomArgument(t,retroRules);if(retro!=null){if(retro.saf)r.retroSaf++;else r.retroNormal++;}
                 }
             }
@@ -391,6 +393,84 @@ public final class Config {
         for(Node n=c.getFirstChild();n!=null;n=n.getNextSibling())if(n.getNodeType()!=Node.TEXT_NODE)return false;
         return true;
     }
+    /** Offset is the insertion point in the original command, including any leading spaces. */
+    static final class MissingPercent {
+        final int start,offset;
+        final String message;
+        MissingPercent(Matcher match,String command){
+            start=match.start();
+            offset=match.end();
+            String where=offset==command.length()?"al final del comando":
+                command.charAt(offset)==' '?"antes del espacio":"antes del separador";
+            message="Falta el signo % después de «"+match.group(1)+"», "+where+".";
+        }
+    }
+    static MissingPercent missingPercent(String command){
+        Matcher match=BROKEN.matcher(command);
+        return match.find()?new MissingPercent(match,command):null;
+    }
+
+    static final class Suggestion {
+        final String explanation,command;
+        Suggestion(String explanation,String command){this.explanation=explanation;this.command=command;}
+    }
+
+    /** Preview only. A matching rule permits a delimiter repair, not a change of arguments. */
+    Suggestion suggestCommand(String system,int index,Config official)throws Exception{
+        Element local=uniqueSystem(parse(systems),system);
+        if(local==null)return null;
+        List<Element> rows=children(local,"command");
+        if(index<0||index>=rows.size()||!plainCommand(rows.get(index)))return null;
+        Element current=rows.get(index);
+        String label=current.getAttribute("label"),raw=current.getTextContent();
+        if(!raw.trim().isEmpty()&&!BROKEN.matcher(raw).find())return null;
+        Element source=uniqueSystem(parse(official.systems),system);
+        String example=null;
+        if(source!=null&&!label.trim().isEmpty()){
+            List<Element> matches=new ArrayList<>();
+            for(Element c:children(source,"command"))if(label.equals(c.getAttribute("label")))matches.add(c);
+            if(matches.size()==1&&plainCommand(matches.get(0))){
+                String text=matches.get(0).getTextContent();
+                if(!firstRule(text).isEmpty()&&!BROKEN.matcher(text).find()&&text.length()<=4000)example=text;
+            }
+        }
+        if(raw.trim().isEmpty()){
+            if(example==null)return null;
+            // Do not infer the destination from the order of the commands or a repeated label.
+            for(Element c:rows)if(c!=current&&(label.equals(c.getAttribute("label"))||
+                example.trim().equals(c.getTextContent().trim())))return null;
+            RomArgument arg=retroRomArgument(example,retroArchRules(parse(rules).getDocumentElement()));
+            if(arg!=null){
+                Report profile=validate();
+                if(profile.retroSaf>0&&profile.retroNormal==0)
+                    example=example.substring(0,arg.start)+"%ROMSAF%"+example.substring(arg.end);
+            }
+            return new Suggestion("Comando del catálogo de ES-DE para este sistema y esta etiqueta.",example);
+        }
+
+        // Match a whole, known variable. Preserve the rest of the user's text byte for byte.
+        Matcher gap=BROKEN.matcher(raw);
+        Map<String,List<String>> known=emulatorEntries();
+        StringBuilder next=new StringBuilder();
+        List<String> tokens=new ArrayList<>();
+        int cursor=0;
+        while(gap.find()){
+            String token=gap.group();
+            String id=gap.group(1);
+            if(!known.containsKey(id)&&(example==null||!id.equals(firstRule(example))))return null;
+            int end=gap.end();
+            next.append(raw,cursor,end).append('%');
+            cursor=end;
+            tokens.add(token+"%");
+        }
+        String fixed=next.append(raw,cursor,raw.length()).toString();
+        if(tokens.isEmpty()||fixed.length()>4000||BROKEN.matcher(fixed).find())return null;
+        String reason=fixed.equals(example)?"Coincide con el comando oficial de ES-DE.":
+            "Solo se corrige la sintaxis. Se conservan tus parámetros.";
+        if(tokens.size()>1)reason+="\nSe cierran estas variables con % · "+String.join(", ",tokens);
+        return new Suggestion(reason,fixed);
+    }
+
     public Config replaceCommand(String system,int index,String label,String command,boolean remove)throws Exception{
         Document d=parse(systems);Element sys=uniqueSystem(d,system);
         if(sys==null)throw new IOException("Sistema ausente o duplicado. Revisa es_systems.xml.");
@@ -405,7 +485,8 @@ public final class Config {
             }
             if(!beforeCommand.equals(command)){
                 if(!plainCommand(c))throw new IOException("Edita este comando en el XML para conservar su contenido especial.");
-                if(BROKEN.matcher(command).find())throw new IOException("Variable de emulador incompleta.");
+                MissingPercent issue=missingPercent(command);
+                if(issue!=null)throw new IOException(issue.message);
                 c.setTextContent(command);
             }
         }
