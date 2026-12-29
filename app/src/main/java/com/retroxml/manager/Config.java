@@ -625,8 +625,8 @@ public final class Config {
         public final List<String> renamed;
         SystemImport(Config c,int s,int r,List<String> n){config=c;systems=s;rules=r;renamed=n;}
         public String summary(){
-            String out="Sistemas añadidos: "+systems+"\\nReglas de emulador incorporadas: "+rules;
-            if(!renamed.isEmpty())out+="\\nIdentificadores adaptados para evitar conflictos:\\n"+String.join("\\n",renamed);
+            String out="Sistemas añadidos: "+systems+"\nReglas de emulador incorporadas: "+rules;
+            if(!renamed.isEmpty())out+="\nIdentificadores adaptados para evitar conflictos:\n"+String.join("\n",renamed);
             return out;
         }
     }
