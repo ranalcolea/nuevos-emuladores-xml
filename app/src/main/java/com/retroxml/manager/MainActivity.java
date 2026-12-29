@@ -174,13 +174,12 @@ public class MainActivity extends Activity {
         try{
             Config.Report validation=source.validate();
             if(!validation.ok())throw new IOException("Los archivos de origen no son válidos: "+validation.detail());
-            List<String> labels=source.systemLabels();if(labels.isEmpty())throw new IOException("El archivo no contiene sistemas importables.");
+            List<String[]> systems=source.systemDetails();if(systems.isEmpty())throw new IOException("El archivo no contiene sistemas importables.");
             List<String> ids=new ArrayList<>(),display=new ArrayList<>();
-            for(String label:labels){
-                String id=Config.systemId(label);String[] m=source.systemMetadata(id);
-                ids.add(id);
+            for(String[] m:systems){
+                String id=m[0];ids.add(id);
                 String full=m[1].isEmpty()?id:m[1];
-                display.add(full+" ("+id+")  ·  "+m[3]+"  ·  "+source.commandsFor(id).size()+" emulador(es)");
+                display.add(full+" ("+id+")  ·  "+m[3]+"  ·  "+m[6]+" emulador(es)");
             }
             String[] rows=display.toArray(new String[0]);boolean[] checked=new boolean[rows.length];
             new AlertDialog.Builder(this).setTitle("1. Elige las consolas que quieres copiar")
@@ -1209,11 +1208,11 @@ public class MainActivity extends Activity {
     private void rulePicker(EditText command){try{List<String> keys=new ArrayList<>(work.emulatorEntries().keySet());searchableChoice("Regla de emulador",keys,w->command.setText("%EMULATOR_"+keys.get(w)+"% %ACTION%=android.intent.action.VIEW %DATA%=%ROMSAF%"));}catch(Exception e){error(e);}}
     private void manageSystems(){
         try{
-            List<String> labels=work.systemLabels();
-            if(labels.isEmpty()){info("Sistemas","Todavía no hay sistemas en esta configuración.");return;}
+            List<String[]> details=work.systemDetails();
+            if(details.isEmpty()){info("Sistemas","Todavía no hay sistemas en esta configuración.");return;}
             render("Editar");currentPage="Sistemas";body.removeAllViews();
             heading("Tus sistemas y consolas","Busca una consola por su nombre. Abre una para ver sus opciones y emuladores.");
-            body.addView(text(labels.size()+" sistemas disponibles",13,MUTED,false));
+            body.addView(text(details.size()+" consolas disponibles",13,MUTED,false));
             EditText search=new EditText(this);search.setSingleLine(true);search.setHint("Buscar consola, nombre o identificador…");
             search.setTextColor(TEXT);search.setHintTextColor(MUTED);search.setPadding(dp(12),dp(10),dp(12),dp(10));search.setBackground(box(0xff101529,0xff3d4968,9));
             body.addView(search,new LinearLayout.LayoutParams(-1,-2));gap(body,8);
@@ -1224,12 +1223,10 @@ public class MainActivity extends Activity {
                     LinearLayout row=convert instanceof LinearLayout?(LinearLayout)convert:new LinearLayout(MainActivity.this);
                     row.setOrientation(1);row.setPadding(dp(12),dp(10),dp(12),dp(10));
                     row.removeAllViews();
-                    String id=shown.get(position)>=0?Config.systemId(labels.get(shown.get(position))):"";
-                    String[] meta;
-                    try{meta=work.systemMetadata(id);}catch(Exception e){meta=new String[]{id,id,"","", "", ""};}
-                    TextView name=text(meta[1].isEmpty()?id:meta[1],16,TEXT,true);
-                    TextView details=text(id+"   ·   "+meta[3],12,MUTED,false);
-                    row.addView(name);row.addView(details);
+                    String[] meta=details.get(shown.get(position));
+                    TextView name=text(meta[1].isEmpty()?meta[0]:meta[1],16,TEXT,true);
+                    TextView sub=text(meta[0]+"   ·   "+meta[3]+"   ·   "+meta[6]+" emulador(es)",12,MUTED,false);
+                    row.addView(name);row.addView(sub);
                     return row;
                 }
             };
@@ -1237,20 +1234,17 @@ public class MainActivity extends Activity {
             Runnable filter=()->{
                 String q=search.getText().toString().trim().toLowerCase(Locale.ROOT);
                 shown.clear();adapter.clear();
-                for(int i=0;i<labels.size();i++){
-                    String label=labels.get(i);String id=Config.systemId(label);String full=label.substring(label.indexOf(" · ")+3);
-                    try{
-                        String[] m=work.systemMetadata(id);
-                        String hay=(id+" "+full+" "+m[2]+" "+m[3]+" "+m[4]).toLowerCase(Locale.ROOT);
-                        if(hay.contains(q)){shown.add(i);adapter.add(label);}
-                    }catch(Exception ignored){}
+                for(int i=0;i<details.size();i++){
+                    String[] m=details.get(i);
+                    String hay=String.join(" ",m).toLowerCase(Locale.ROOT);
+                    if(hay.contains(q)){shown.add(i);adapter.add(m[0]);}
                 }
                 adapter.notifyDataSetChanged();
             };
             search.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence t,int st,int c,int a){}public void onTextChanged(CharSequence t,int st,int b,int c){filter.run();}public void afterTextChanged(android.text.Editable e){}});
             list.setOnItemClickListener((parent,v,pos,rowId)->{
                 if(pos<0||pos>=shown.size())return;
-                openSystemActions(Config.systemId(labels.get(shown.get(pos))));
+                openSystemActions(details.get(shown.get(pos))[0]);
             });
             body.addView(list,new LinearLayout.LayoutParams(-1,0,1));
             button(body,"Volver a editar",MUTED,()->navigate("Editar"));
