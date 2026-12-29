@@ -172,19 +172,29 @@ public class MainActivity extends Activity {
     private void infoPickExternalRules(){new AlertDialog.Builder(this).setTitle("1 de 2 · es_find_rules.xml").setMessage("Selecciona las reglas de la otra instalación de ES-DE. Después elegirás es_systems.xml. No se modificarán los archivos originales.").setPositiveButton("Elegir reglas",(d,w)->pick(IMPORT_SOURCE_RULES,"*/*")).setNegativeButton("Cancelar",(d,w)->{choosingSystemSource=false;pendingExternalRules().delete();}).show();}
     private void chooseExternalSystems(Config source){
         try{
-            if(!source.validate().ok())throw new IOException("Los XML externos no son válidos: "+source.validate().detail());
-            List<String> labels=source.systemLabels();if(labels.isEmpty())throw new IOException("El XML no contiene sistemas importables.");
-            String[] rows=labels.toArray(new String[0]);boolean[] checked=new boolean[rows.length];
-            new AlertDialog.Builder(this).setTitle("Selecciona los sistemas que quieres copiar").setMultiChoiceItems(rows,checked,(dialog,which,isChecked)->checked[which]=isChecked)
-                .setPositiveButton("Preparar importación",(dialog,which)->{
-                    List<String> selected=new ArrayList<>();for(int i=0;i<checked.length;i++)if(checked[i])selected.add(Config.systemId(rows[i]));
-                    if(selected.isEmpty()){msg("No has seleccionado ningún sistema.");return;}
+            Config.Report validation=source.validate();
+            if(!validation.ok())throw new IOException("Los archivos de origen no son válidos: "+validation.detail());
+            List<String> labels=source.systemLabels();if(labels.isEmpty())throw new IOException("El archivo no contiene sistemas importables.");
+            List<String> ids=new ArrayList<>(),display=new ArrayList<>();
+            for(String label:labels){
+                String id=Config.systemId(label);String[] m=source.systemMetadata(id);
+                ids.add(id);
+                String full=m[1].isEmpty()?id:m[1];
+                display.add(full+" ("+id+")  ·  "+m[3]+"  ·  "+source.commandsFor(id).size()+" emulador(es)");
+            }
+            String[] rows=display.toArray(new String[0]);boolean[] checked=new boolean[rows.length];
+            new AlertDialog.Builder(this).setTitle("1. Elige las consolas que quieres copiar")
+                .setMessage("Puedes marcar varias. Se copiarán sus datos, comandos y las reglas de emulador que necesiten. No se copian juegos ni ROMs.")
+                .setMultiChoiceItems(rows,checked,(dialog,which,isChecked)->checked[which]=isChecked)
+                .setPositiveButton("Ver resumen",(dialog,which)->{
+                    List<String> selected=new ArrayList<>();for(int i=0;i<checked.length;i++)if(checked[i])selected.add(ids.get(i));
+                    if(selected.isEmpty()){msg("Marca al menos una consola para continuar.");return;}
                     Config before=work;
-                    async("Importando sistemas y dependencias",()->before.importSystemsFrom(source,selected),result->{
-                        String detail=result.summary()+"\n\nSe conservarán los XML actuales y sus comandos. Las rutas ROM se copian tal como aparecen en el origen; compruébalas antes de guardar.";
-                        new AlertDialog.Builder(this).setTitle("Vista previa de importación").setMessage(detail)
-                            .setPositiveButton("Añadir al borrador",(d,w)->{try{storage.snapshot(work);draft(result.config,"Importación de sistemas externos");render("Editar");msg("Sistemas añadidos al borrador. Revisa las rutas antes de guardar.");}catch(Exception e){error(e);}})
-                            .setNegativeButton("Cancelar",null).show();
+                    async("Preparando consolas y emuladores",()->before.importSystemsFrom(source,selected),result->{
+                        String detail=result.summary()+"\\n\\nSe conservará lo que ya tienes. Las rutas de juegos se copian como aparecen en el archivo de origen; revísalas antes de guardar.";
+                        new AlertDialog.Builder(this).setTitle("2. Revisa lo que se va a copiar").setMessage(detail)
+                            .setPositiveButton("Añadir a mis sistemas",(d,w)->{try{storage.snapshot(work);draft(result.config,"Importación de sistemas externos");render("Editar");msg("Consolas añadidas al borrador. Puedes revisarlas en Sistemas y consolas.");}catch(Exception e){error(e);}})
+                            .setNegativeButton("Volver",null).show();
                     });
                 }).setNegativeButton("Cancelar",null).show();
         }catch(Exception e){error(e);}
@@ -600,8 +610,8 @@ public class MainActivity extends Activity {
         button(review,"Historial oficial de Android",PINK,()->historyPage(new OfficialHistory(),1));
         button(review,"Comparar con originales ES-DE",TEAL,this::completeOfficial);
         button(body,"Añadir emuladores y núcleos",TEAL,this::quickMenu);
-        button(body,"Añadir sistema",TEAL,this::newSystem);
-        button(body,"Sistemas y consolas",TEAL,this::manageSystems);
+        button(body,"Añadir consola",TEAL,this::newSystem);
+        button(body,"Ver mis consolas y sus emuladores",TEAL,this::manageSystems);
         button(body,"Reglas de emuladores",PINK,this::rulesMenu);
         button(body,"Editar archivos XML",PINK,this::xmlMenu);
         button(body,"Herramientas",GOLD,this::toolsMenu);
@@ -1145,9 +1155,9 @@ public class MainActivity extends Activity {
 
     private void newSystem(){systemForm(null);}
     private void systemForm(String old){
-        render("Sistema");body.removeAllViews();heading(old==null?"NUEVO SISTEMA":"EDITAR SISTEMA",old==null?"Importa un sistema completo, copia uno de los tuyos o rellena el formulario.":"Solo se cambian datos del XML; las carpetas y ROMs no se mueven.");
+        render("Sistema");body.removeAllViews();heading(old==null?"Añadir una consola":"Editar consola",old==null?"Primero indica el nombre y los formatos de tus juegos. Después podrás buscar la app que los abre.":"Cambia los datos que aparecen en ES-DE. Tus juegos y carpetas no se mueven.");
         if(old==null) {
-            button(body,"Importar sistemas del catálogo",TEAL,()->{
+            button(body,"Añadir consolas del catálogo ES-DE",TEAL,()->{
                 Config before=work;
                 Runnable load=()->async("Buscando sistemas",()->{
                     Additions plan=new Additions(before,includedCatalog());
@@ -1156,22 +1166,22 @@ public class MainActivity extends Activity {
                 if(editGuard.getAsBoolean()) confirm("Cambiar de método","Al aplicar el catálogo se descartará este formulario.",load);
                 else load.run();
             });
-            button(body,"Copiar un sistema con todos sus emuladores",PINK,()->{
+            button(body,"Copiar una consola que ya tengo",PINK,()->{
                 if(editGuard.getAsBoolean()) confirm("Cambiar de método","Al duplicar se descartará este formulario.",this::copySystem);
                 else copySystem();
             });
-            button(body,"Importar sistemas desde otros XML",GOLD,()->{
+            button(body,"Copiar consolas desde otra configuración",GOLD,()->{
                 Runnable action=()->new AlertDialog.Builder(this).setTitle("Importar sistemas externos").setItems(new String[]{"Seleccionar ZIP con los dos XML","Seleccionar es_find_rules.xml y es_systems.xml"},(d,w)->{if(w==0)pick(IMPORT_SOURCE_ZIP,"application/zip");else{choosingSystemSource=true;infoPickExternalRules();}}).setNegativeButton("Cancelar",null).show();
                 if(editGuard.getAsBoolean())confirm("Cambiar de método","Se descartará este formulario sin modificar los XML.",action);else action.run();
             });
         }
         String[] m={"","","",".zip .ZIP","",""};try{if(old!=null)m=work.systemMetadata(old);}catch(Exception ex){error(ex);return;}
         final String[] before=m;
-        EditText full=field(body,"Nombre del sistema",m[1],false);
-        EditText ex=field(body,"Extensiones de juegos",m[3],false);
+        EditText full=field(body,"Nombre de la consola (por ejemplo, PlayStation 2)",m[1],false);
+        EditText ex=field(body,"Formatos de los juegos (por ejemplo, .iso .chd)",m[3],false);
         LinearLayout quickActions=new LinearLayout(this);quickActions.setOrientation(1);body.addView(quickActions);
         LinearLayout options=new LinearLayout(this);options.setOrientation(1);
-        button(body,"Opciones avanzadas",MUTED,()->options.setVisibility(options.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE));body.addView(options);options.setVisibility(old==null?View.GONE:View.VISIBLE);
+        button(body,"Más opciones (identificador, carpeta y tema)",MUTED,()->options.setVisibility(options.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE));body.addView(options);options.setVisibility(old==null?View.GONE:View.VISIBLE);
         EditText id=field(options,"Identificador (automático si vacío)",m[0],false);
         EditText path=field(options,"Ruta ROM (automática si vacía)",m[2],false);
         EditText platform=field(options,"Plataforma de scraping",m[4],false),theme=field(options,"Tema",m[5],false);
@@ -1189,8 +1199,8 @@ public class MainActivity extends Activity {
             Config next=old==null?work.createSystem(name,f,p,ext,pl,th,detect?"":label.getText().toString(),detect?"PLACEHOLDER %ROM%":command.getText().toString()):work.editSystem(old,name,f,p,ext,pl,th);
             draft(next,old==null?"Sistema creado":"Sistema editado");if(detect){preferredSystem=name;render("Detectar");}else render("Editar");
         }catch(Exception e){error(e);}};
-        if(old==null)button(quickActions,"Crear y detectar emulador",TEAL,()->{if(!command.getText().toString().equals("PLACEHOLDER %ROM%"))confirm("Detectar emulador","Se creará sin comando definitivo para añadir la actividad detectada.",()->save.accept(true));else save.accept(true);});
-        button(body,old==null?"Crear sistema manual":"Aceptar edición",old==null?PINK:TEAL,()->{
+        if(old==null)button(quickActions,"Crear consola y buscar la app que abre sus juegos",TEAL,()->{if(!command.getText().toString().equals("PLACEHOLDER %ROM%"))confirm("Detectar emulador","Se creará sin comando definitivo para añadir la actividad detectada.",()->save.accept(true));else save.accept(true);});
+        button(body,old==null?"Crear consola":"Guardar datos de la consola",old==null?PINK:TEAL,()->{
             save.accept(false);
         });
         editGuard=()->!id.getText().toString().equals(before[0])||!full.getText().toString().equals(before[1])||!path.getText().toString().equals(before[2])||!ex.getText().toString().equals(before[3])||!platform.getText().toString().equals(before[4])||!theme.getText().toString().equals(before[5])||(old==null&&(!label.getText().toString().isEmpty()||!command.getText().toString().equals("PLACEHOLDER %ROM%")));
