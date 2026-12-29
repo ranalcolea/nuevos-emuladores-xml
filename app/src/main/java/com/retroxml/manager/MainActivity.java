@@ -18,9 +18,9 @@ import java.util.regex.*;
 
 public class MainActivity extends Activity {
     private static final int BG=0xff0b0d1c,CARD=0xff151a30,TEAL=0xff4cf9cc,PINK=0xffea60c6,GOLD=0xfff4d268,TEXT=0xfff1f3fc,MUTED=0xffa4afce;
-    private static final int FOLDER=10,IMPORT=11,EXPORT=12,ROM=13,IMPORT_RULES=14,IMPORT_SYSTEMS=15;
+    private static final int FOLDER=10,IMPORT=11,EXPORT=12,ROM=13,IMPORT_RULES=14,IMPORT_SYSTEMS=15,IMPORT_SOURCE_ZIP=16,IMPORT_SOURCE_RULES=17,IMPORT_SOURCE_SYSTEMS=18;
     private LinearLayout root,body,bar; private ScrollView scroll;
-    private Config work,base;private boolean choosingSystems,saveFolderPending;private Uri directory,testRom;private String folderLabel="";private Storage storage;private Detector detector;
+    private Config work,base;private boolean choosingSystems,saveFolderPending,choosingSystemSource;private Uri directory,testRom;private String folderLabel="";private Storage storage;private Detector detector;
     private String pendingExportName="",pendingExportHash="";private Bundle pendingRomWizard,pendingLaunchWizard;private AlertDialog launchDialog;private Detector.App currentApp;private Detector.Candidate currentCandidate;
     private String currentPage="Inicio",testState="Pendiente · no probado",testRomDisplay="";
     private EditText ruleField,labelField,cmdField,rawPath;private TextView testLabel;
@@ -56,7 +56,7 @@ public class MainActivity extends Activity {
     }
     @Override protected void onSaveInstanceState(Bundle state){
         super.onSaveInstanceState(state);
-        state.putBoolean("choosingSystems",choosingSystems);state.putBoolean("saveFolderPending",saveFolderPending);
+        state.putBoolean("choosingSystems",choosingSystems);state.putBoolean("saveFolderPending",saveFolderPending);state.putBoolean("choosingSystemSource",choosingSystemSource);
         if(!pendingExportName.isEmpty()){state.putString("exportName",pendingExportName);state.putString("exportHash",pendingExportHash);}
         if(pendingRomWizard!=null)state.putBundle("romWizard",new Bundle(pendingRomWizard));
         if(pendingLaunchWizard!=null)state.putBundle("launchWizard",new Bundle(pendingLaunchWizard));
@@ -168,6 +168,27 @@ public class MainActivity extends Activity {
         if(storage.pending())button(body,"Recuperar escritura interrumpida",GOLD,this::recover);
     }
     private File pendingRules(){return new File(getFilesDir(),"pending-import-rules.xml");}
+    private File pendingExternalRules(){return new File(getFilesDir(),"pending-external-rules.xml");}
+    private void infoPickExternalRules(){new AlertDialog.Builder(this).setTitle("1 de 2 · es_find_rules.xml").setMessage("Selecciona las reglas de la otra instalación de ES-DE. Después elegirás es_systems.xml. No se modificarán los archivos originales.").setPositiveButton("Elegir reglas",(d,w)->pick(IMPORT_SOURCE_RULES,"*/*")).setNegativeButton("Cancelar",(d,w)->{choosingSystemSource=false;pendingExternalRules().delete();}).show();}
+    private void chooseExternalSystems(Config source){
+        try{
+            if(!source.validate().ok())throw new IOException("Los XML externos no son válidos: "+source.validate().detail());
+            List<String> labels=source.systemLabels();if(labels.isEmpty())throw new IOException("El XML no contiene sistemas importables.");
+            String[] rows=labels.toArray(new String[0]);boolean[] checked=new boolean[rows.length];
+            new AlertDialog.Builder(this).setTitle("Selecciona los sistemas que quieres copiar").setMultiChoiceItems(rows,checked,(dialog,which,isChecked)->checked[which]=isChecked)
+                .setPositiveButton("Preparar importación",(dialog,which)->{
+                    List<String> selected=new ArrayList<>();for(int i=0;i<checked.length;i++)if(checked[i])selected.add(Config.systemId(rows[i]));
+                    if(selected.isEmpty()){msg("No has seleccionado ningún sistema.");return;}
+                    Config before=work;
+                    async("Importando sistemas y dependencias",()->before.importSystemsFrom(source,selected),result->{
+                        String detail=result.summary()+"\\n\\nSe conservarán los XML actuales y sus comandos. Las rutas ROM se copian tal como aparecen en el origen; compruébalas antes de guardar.";
+                        new AlertDialog.Builder(this).setTitle("Vista previa de importación").setMessage(detail)
+                            .setPositiveButton("Añadir al borrador",(d,w)->{try{storage.snapshot(work);draft(result.config,"Importación de sistemas externos");render("Editar");msg("Sistemas añadidos al borrador. Revisa las rutas antes de guardar.");}catch(Exception e){error(e);}})
+                            .setNegativeButton("Cancelar",null).show();
+                    });
+                }).setNegativeButton("Cancelar",null).show();
+        }catch(Exception e){error(e);}
+    }
     private void openPersonalFiles(){
         new AlertDialog.Builder(this).setTitle("Abrir mis archivos XML").setItems(
             new String[]{"Carpeta con los dos XML","Elegir los dos XML por separado","Abrir copia ZIP","GitHub u otra fuente"},(d,w)->{
@@ -1139,6 +1160,10 @@ public class MainActivity extends Activity {
                 if(editGuard.getAsBoolean()) confirm("Cambiar de método","Al duplicar se descartará este formulario.",this::copySystem);
                 else copySystem();
             });
+            button(body,"Importar sistemas desde otros XML",GOLD,()->{
+                Runnable action=()->new AlertDialog.Builder(this).setTitle("Importar sistemas externos").setItems(new String[]{"Seleccionar ZIP con los dos XML","Seleccionar es_find_rules.xml y es_systems.xml"},(d,w)->{if(w==0)pick(IMPORT_SOURCE_ZIP,"application/zip");else{choosingSystemSource=true;infoPickExternalRules();}}).setNegativeButton("Cancelar",null).show();
+                if(editGuard.getAsBoolean())confirm("Cambiar de método","Se descartará este formulario sin modificar los XML.",action);else action.run();
+            });
         }
         String[] m={"","","",".zip .ZIP","",""};try{if(old!=null)m=work.systemMetadata(old);}catch(Exception ex){error(ex);return;}
         final String[] before=m;
@@ -1318,10 +1343,22 @@ public class MainActivity extends Activity {
         }
         choices.show();
     }
-    @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request==EXPORT){completeExport(result,data);return;}if(request==ROM){completeRomPicker(result,data);return;}if(result!=RESULT_OK||data==null||data.getData()==null){if(request==IMPORT_RULES||request==IMPORT_SYSTEMS){choosingSystems=false;pendingRules().delete();}if(request==FOLDER)saveFolderPending=false;return;}Uri u=data.getData();
+    @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request==EXPORT){completeExport(result,data);return;}if(request==ROM){completeRomPicker(result,data);return;}if(result!=RESULT_OK||data==null||data.getData()==null){if(request==IMPORT_RULES||request==IMPORT_SYSTEMS){choosingSystems=false;pendingRules().delete();}if(request==IMPORT_SOURCE_RULES||request==IMPORT_SOURCE_SYSTEMS){choosingSystemSource=false;pendingExternalRules().delete();}if(request==FOLDER)saveFolderPending=false;return;}Uri u=data.getData();
         try{
             if(request==FOLDER){int flags=data.getFlags()&(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);getContentResolver().takePersistableUriPermission(u,flags);loadFolder(u);}
             else if(request==IMPORT)async("Leyendo ZIP",()->Storage.readZipUnchecked(getContentResolver().openInputStream(u)),this::offerImport);
+            else if(request==IMPORT_SOURCE_ZIP)async("Leyendo XML externos",()->Storage.readZip(getContentResolver().openInputStream(u)),this::chooseExternalSystems);
+            else if(request==IMPORT_SOURCE_RULES)async("Leyendo reglas externas",()->Config.read(getContentResolver().openInputStream(u)),raw->{
+                try(FileOutputStream out=new FileOutputStream(pendingExternalRules())){out.write(raw.getBytes(java.nio.charset.StandardCharsets.UTF_8));}
+                new AlertDialog.Builder(this).setTitle("2 de 2 · es_systems.xml").setMessage("Ahora selecciona el archivo de sistemas de esa misma instalación.")
+                    .setPositiveButton("Elegir sistemas",(d,w)->pick(IMPORT_SOURCE_SYSTEMS,"*/*"))
+                    .setNegativeButton("Cancelar",(d,w)->{choosingSystemSource=false;pendingExternalRules().delete();}).setOnCancelListener(d->{choosingSystemSource=false;pendingExternalRules().delete();}).show();
+            });
+            else if(request==IMPORT_SOURCE_SYSTEMS){
+                if(!pendingExternalRules().isFile())throw new IOException("Vuelve a elegir los dos XML externos.");
+                choosingSystemSource=false;
+                async("Leyendo sistemas externos",()->{try{return new Config(Config.read(new FileInputStream(pendingExternalRules())),Config.read(getContentResolver().openInputStream(u)));}finally{pendingExternalRules().delete();}},this::chooseExternalSystems);
+            }
             else if(request==IMPORT_RULES)async("Leyendo reglas",()->Config.read(getContentResolver().openInputStream(u)),raw->{
                 try(FileOutputStream out=new FileOutputStream(pendingRules())){out.write(raw.getBytes(java.nio.charset.StandardCharsets.UTF_8));}
                 choosingSystems=true;
