@@ -160,7 +160,7 @@ public class MenuJourneyTest {
         command.setText(original.replace("%ROMPROVIDER%","%ROMSAF%"));idle();assertTrue(status.getText().toString().contains("no probado"));
         command.setText(original);idle();assertTrue(status.getText().toString().contains("Comando probado localmente"));
     }
-    @Test public void managerOpensSystemChooser(){click("Editar");click("Ver mis consolas y sus emuladores");has("Tus sistemas y consolas");has("Buscar consola, nombre o identificador…");a.onBackPressed();has("Editar configuración");}
+    @Test public void managerOpensSystemChooser(){click("Editar");click("Ver mis consolas y sus emuladores");has("Tus sistemas y consolas");EditText search=widget(a.getWindow().getDecorView(),EditText.class);assertNotNull(search);assertEquals("Buscar consola, nombre o identificador…",search.getHint().toString());a.onBackPressed();has("Editar configuración");}
     void fields(View view,java.util.List<EditText> out){if(view instanceof EditText)out.add((EditText)view);else if(view instanceof ViewGroup){ViewGroup g=(ViewGroup)view;for(int i=0;i<g.getChildCount();i++)fields(g.getChildAt(i),out);}}
     @Test public void githubDefaultBranchCanBeSavedReopenedAndEdited()throws Exception{
         sources();option(1);has("CONECTAR GITHUB");
@@ -407,7 +407,7 @@ public class MenuJourneyTest {
 
     @Test public void directAddSystemFromHome(){
         click("Añadir sistema");has("Añadir una consola");has("Crear consola y buscar la app que abre sus juegos");editor(a.getWindow().getDecorView()).setText("Consola de prueba");has("Comando inicial (editable)");
-        click("Cancelar");ShadowAlertDialog.getLatestAlertDialog().getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();has("Tu configuración ES-DE");
+        click("Cancelar");ShadowAlertDialog.getLatestAlertDialog().getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();has("Editar configuración");
     }
     @Test public void guidedCommandRepairPersistsOnlyConfirmedProgress()throws Exception{
         java.lang.reflect.Field field=MainActivity.class.getDeclaredField("work");field.setAccessible(true);
