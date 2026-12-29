@@ -43,8 +43,8 @@ public class ConfigTest{
     check(renamed.commandsFor("testconsole2").size()==2&&renamed.systemMetadata("testconsole2")[1].equals("Otro nombre"),"Editar sistema conserva sus comandos");
     Config removed=renamed.removeSystem("testconsole2");check(removed.validate().systems==195&&removed.validate().commands==748,"Eliminar solo sistema seleccionado");
     String sourceCommand=c.commandsFor("psp").stream().filter(x->x.contains("%EMULATOR_")).findFirst().orElseThrow(AssertionError::new);
-    String sourceLabel=sourceCommand.substring(0,sourceCommand.indexOf('\n'));
-    String sourceText=sourceCommand.substring(sourceCommand.indexOf('\n')+1);
+    String sourceLabel="External";
+    String sourceText="%EMULATOR_"+sourceRule+"% %ACTION%=android.intent.action.VIEW %DATA%=%ROMSAF%";
     String sourceRule=Config.firstRule(sourceText);
     String foreignRules="<ruleList><emulator name='"+sourceRule+"'><rule type='androidpackage'><entry>com.example.foreign/.Main</entry></rule></emulator></ruleList>";
     String foreignSystems="<systemList><system><name>psp</name><fullname>PSP externo</fullname><path>%ROMPATH%/psp</path><extension>.iso .cso</extension><command label='"+sourceLabel+"'>"+sourceText.replace("%EMULATOR_"+sourceRule+"%","%EMULATOR_"+sourceRule+"%")+"</command></system></systemList>";
