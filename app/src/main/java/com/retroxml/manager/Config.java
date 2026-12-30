@@ -260,7 +260,11 @@ public final class Config {
         StringBuffer rewritten=new StringBuffer();matcher=REF.matcher(commandText);
         while(matcher.find())matcher.appendReplacement(rewritten,Matcher.quoteReplacement("%EMULATOR_"+remap.get(matcher.group(1))+"%"));
         matcher.appendTail(rewritten);
-        Element copy=(Element)localSystems.importNode(incoming,true);copy.setTextContent(rewritten.toString());localSystem.appendChild(copy);
+        Element copy=(Element)localSystems.importNode(incoming,true);copy.setTextContent(rewritten.toString());
+        List<Element> localCommands=children(localSystem,"command");
+        if(localCommands.size()==1&&localCommands.get(0).getTextContent().trim().startsWith("PLACEHOLDER "))
+            localSystem.replaceChild(copy,localCommands.get(0));
+        else localSystem.appendChild(copy);
         Config result=new Config(serialize(localRules),serialize(localSystems));
         Report report=result.validate();if(!report.ok())throw new IOException("El comando no se puede incorporar: "+report.detail());
         return result;
