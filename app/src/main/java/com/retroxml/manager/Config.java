@@ -201,6 +201,15 @@ public final class Config {
         return writer.toString();
     }
 
+    private static String equivalentRuleId(Element root,Element source){
+        Element normalized=(Element)source.cloneNode(true);normalized.removeAttribute("name");
+        for(Element candidate:children(root,"emulator")){
+            Element existing=(Element)candidate.cloneNode(true);existing.removeAttribute("name");
+            if(existing.isEqualNode(normalized))return id(candidate);
+        }
+        return null;
+    }
+
     /** Imports a single external rule. A different rule with the same ID gets a fresh ID. */
     public Config importExternalRuleFrom(Config foreign,String sourceId)throws Exception{
         if(!validate().ok())throw new IOException("Repara primero el borrador actual.");
@@ -210,6 +219,8 @@ public final class Config {
         Document target=parse(rules);Element root=target.getDocumentElement();
         Element current=find(root,"emulator",sourceId,true);
         if(current!=null&&current.isEqualNode(source))return this;
+        String equivalent=equivalentRuleId(root,source);
+        if(equivalent!=null)return this;
         Set<String> used=new HashSet<>();for(Element e:children(root,"emulator"))used.add(id(e));
         String targetId=sourceId;
         if(current!=null)targetId=freeId(sourceId,used);
@@ -244,8 +255,11 @@ public final class Config {
             if(sourceRule==null)throw new IOException("Falta la regla externa "+sourceId+".");
             Element current=find(localRuleRoot,"emulator",sourceId,true);
             String targetId=sourceId;
-            if(current!=null&&!current.isEqualNode(sourceRule))targetId=freeId(sourceId,used);
-            else if(current==null)used.add(sourceId);
+            if(current!=null&&!current.isEqualNode(sourceRule)){
+                String equivalent=equivalentRuleId(localRuleRoot,sourceRule);
+                if(equivalent!=null){remap.put(sourceId,equivalent);continue;}
+                targetId=freeId(sourceId,used);
+            }else if(current==null)used.add(sourceId);
             if(current==null||!current.isEqualNode(sourceRule)){
                 Element copy=(Element)localRules.importNode(sourceRule,true);copy.setAttribute("name",targetId);localRuleRoot.appendChild(copy);
             }
