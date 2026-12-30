@@ -519,7 +519,7 @@ public class MenuJourneyTest {
     @Test public void selectedSystemShowsItsXmlAndOnlyItsLinkedEmulators()throws Exception{
         String rules=SelectionChecks.rule("PCSX2","org.pcsx2/.MainActivity");
         String systems=SelectionChecks.system("ps2",SelectionChecks.command("PCSX2","PCSX2"));
-        Config config=SelectionChecks.config(rules,systems);
+        com.retroxml.manager.Config config=SelectionChecks.config(rules,systems);
         java.lang.reflect.Field field=MainActivity.class.getDeclaredField("work");field.setAccessible(true);field.set(a,config);
         click("Editar");click("Ver mis consolas y sus emuladores");
         ListView list=widget(a.getWindow().getDecorView(),ListView.class);assertNotNull(list);assertEquals(1,list.getAdapter().getCount());
@@ -531,7 +531,7 @@ public class MenuJourneyTest {
         xml.setText(xml.getText().toString().replace("<fullname>ps2</fullname>","<fullname>PlayStation 2</fullname>"));
         dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();
         has("PlayStation 2");has("3. Guardar cambios");
-        Config saved=Storage.readZip(new java.io.FileInputStream(new java.io.File(a.getFilesDir(),"draft.zip")));
+        com.retroxml.manager.Config saved=Storage.readZip(new java.io.FileInputStream(new java.io.File(a.getFilesDir(),"draft.zip")));
         assertEquals("PlayStation 2",saved.systemMetadata("ps2")[1]);
         assertEquals(1,saved.emulatorsForSystem("ps2").size());
     }
