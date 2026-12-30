@@ -160,7 +160,18 @@ public final class Config {
      * four-space indentation and a blank line between each top-level system/rule.
      * Never emit the DOM transformer's compact, single-line "letter" format.
      */
+    private static void removeFormattingWhitespace(Node parent){
+        for(Node child=parent.getFirstChild();child!=null;){
+            Node next=child.getNextSibling();
+            if(child.getNodeType()==Node.TEXT_NODE&&child.getNodeValue().trim().isEmpty())
+                parent.removeChild(child);
+            else if(child.getNodeType()==Node.ELEMENT_NODE)
+                removeFormattingWhitespace(child);
+            child=next;
+        }
+    }
     static String serialize(Document d)throws Exception{
+        removeFormattingWhitespace(d.getDocumentElement());
         TransformerFactory f=TransformerFactory.newInstance(); Transformer t=f.newTransformer();
         t.setOutputProperty(OutputKeys.ENCODING,"UTF-8");
         t.setOutputProperty(OutputKeys.INDENT,"yes");
