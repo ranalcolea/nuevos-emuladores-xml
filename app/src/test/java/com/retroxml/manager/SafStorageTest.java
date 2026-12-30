@@ -472,6 +472,32 @@ public class SafStorageTest {
         assertNotNull(named(a.getWindow().getDecorView(),labels.get(first.getName())));assertNotNull(named(a.getWindow().getDecorView(),labels.get(second.getName())));
     }
 
+    @Test public void separateXmlPickersRequestPersistableReadWriteAccess(){
+        int read=Intent.FLAG_GRANT_READ_URI_PERMISSION,write=Intent.FLAG_GRANT_WRITE_URI_PERMISSION,persistable=Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION;
+        Intent rules=MainActivity.documentPickerIntent(14,"*/*");
+        Intent systems=MainActivity.documentPickerIntent(15,"*/*");
+        for(Intent picker:Arrays.asList(rules,systems)){
+            assertEquals(Intent.ACTION_OPEN_DOCUMENT,picker.getAction());
+            assertTrue((picker.getFlags()&read)!=0);
+            assertTrue((picker.getFlags()&write)!=0);
+            assertTrue((picker.getFlags()&persistable)!=0);
+        }
+    }
+    @Test public void persistableGrantUsesReturnedReadWriteBitsWithoutRequiringPersistableMarker(){
+        int read=Intent.FLAG_GRANT_READ_URI_PERMISSION,write=Intent.FLAG_GRANT_WRITE_URI_PERMISSION,persistable=Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION;
+        assertEquals(read|write,MainActivity.persistableModeFlags(read|write));
+        assertEquals(read|write,MainActivity.persistableModeFlags(read|write|persistable));
+        assertEquals(read,MainActivity.persistableModeFlags(read));
+    }
+    @Test public void persistedGrantRecognizesEquivalentTreeAndDocumentUris(){
+        provider.seed();
+        String id=provider.file(CHILD,Config.RULES).id;
+        Uri plain=DocumentsContract.buildDocumentUri(AUTH,id);
+        Uri tree=DocumentsContract.buildDocumentUriUsingTree(root,id);
+        assertTrue(MainActivity.sameGrantedDocumentUri(plain,tree));
+        assertTrue(MainActivity.sameGrantedDocumentUri(tree,plain));
+        assertFalse(MainActivity.sameGrantedDocumentUri(plain,selectedDocument(Config.SYSTEMS)));
+    }
     @Test public void twoSeparateXmlFilesOpenAsExactDraftWithoutWritingOriginals()throws Exception{
         provider.seed();Doc rules=provider.addFile(ROOT,"mis-reglas.xml",NEXT.rules),systems=provider.addFile(ROOT,"mis-sistemas.xml",NEXT.systems);
         MainActivity a=Robolectric.buildActivity(MainActivity.class).setup().get();
