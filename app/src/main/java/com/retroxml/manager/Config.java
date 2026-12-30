@@ -155,10 +155,24 @@ public final class Config {
     static boolean validComponent(String s){
         return s.matches("[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+(?:/(?:\\.)?[A-Za-z0-9_$]+(?:\\.[A-Za-z0-9_$]+)*)?");
     }
+    /**
+     * Writes ES-DE XML in the same readable layout as the shipped configuration:
+     * four-space indentation and a blank line between each top-level system/rule.
+     * Never emit the DOM transformer's compact, single-line "letter" format.
+     */
     static String serialize(Document d)throws Exception{
         TransformerFactory f=TransformerFactory.newInstance(); Transformer t=f.newTransformer();
-        t.setOutputProperty(OutputKeys.ENCODING,"UTF-8");t.setOutputProperty(OutputKeys.INDENT,"no");t.setOutputProperty(OutputKeys.OMIT_XML_DECLARATION,"no");
-        StringWriter w=new StringWriter();t.transform(new DOMSource(d),new StreamResult(w));return w.toString();
+        t.setOutputProperty(OutputKeys.ENCODING,"UTF-8");
+        t.setOutputProperty(OutputKeys.INDENT,"yes");
+        t.setOutputProperty(OutputKeys.OMIT_XML_DECLARATION,"no");
+        try{t.setOutputProperty("{http://xml.apache.org/xslt}indent-amount","4");}catch(IllegalArgumentException ignored){}
+        StringWriter w=new StringWriter();t.transform(new DOMSource(d),new StreamResult(w));
+        String xml=w.toString().replace("\\r\\n","\\n").replace('\\r','\\n');
+        xml=xml.replaceFirst("^<\\?xml[^?]*\\?>","<?xml version=\\\"1.0\\\"?>");
+        String root=d.getDocumentElement().getTagName();
+        if("systemList".equals(root))xml=xml.replaceAll("(?m)(</system>)[ \\t]*\\n([ \\t]*<system>)","$1\\n\\n$2");
+        else if("ruleList".equals(root))xml=xml.replaceAll("(?m)(</emulator>)[ \\t]*\\n([ \\t]*<emulator\\b)","$1\\n\\n$2");
+        return xml.endsWith("\\n")?xml:xml+"\\n";
     }
     /** Returns the selected system as a standalone XML fragment for inspection and editing. */
     public String systemXmlFragment(String name)throws Exception{
