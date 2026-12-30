@@ -489,7 +489,7 @@ public class SafStorageTest {
         assertEquals(read|write,MainActivity.persistableModeFlags(read|write|persistable));
         assertEquals(read,MainActivity.persistableModeFlags(read));
     }
-    @Test public void persistedGrantRecognizesEquivalentTreeAndDocumentUris(){
+    @Test public void persistedGrantRecognizesEquivalentTreeAndDocumentUris()throws Exception{
         provider.seed();
         String id=provider.file(CHILD,Config.RULES).id;
         Uri plain=DocumentsContract.buildDocumentUri(AUTH,id);
