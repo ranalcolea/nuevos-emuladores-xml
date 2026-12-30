@@ -1502,7 +1502,7 @@ public class MainActivity extends Activity {
     private void persistDocumentGrant(Uri uri,Intent data){
         int flags=data.getFlags()&(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
         if((data.getFlags()&Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)!=0&&flags!=0)
-            try{getContentResolver().takePersistableUriPermission(uri,flags);}catch(SecurityException ignored){}
+            try{getContentResolver().takePersistableUriPermission(uri,flags);}catch(RuntimeException ignored){/* Read-only or non-persistable providers remain a local-draft fallback. */}
     }
     private String selectedDocumentName(Uri uri,String fallback){
         try(Cursor cursor=getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){
