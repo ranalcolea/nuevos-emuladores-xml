@@ -186,6 +186,7 @@ public class MainActivity extends Activity {
             new AlertDialog.Builder(this).setTitle("Consolas encontradas · toca para inspeccionar")
                 .setMessage("Abre cada consola para ver sus datos, el XML completo, las reglas de emulador y cada opción de apertura. Nada se añade hasta que lo confirmes.")
                 .setItems(rows,(dialog,which)->showExternalSystem(source,ids.get(which)))
+                .setPositiveButton("Añadir todas las nuevas",(dialog,which)->importExternalSystems(source,ids))
                 .setNegativeButton("Cerrar",null).show();
         }catch(Exception e){error(e);}
     }
@@ -265,11 +266,15 @@ public class MainActivity extends Activity {
         clipboard.setPrimaryClip(ClipData.newPlainText("Fragmento XML",value));msg(message);
     }
     private void importExternalSystem(Config source,String systemId){
+        importExternalSystems(source,Collections.singletonList(systemId));
+    }
+    private void importExternalSystems(Config source,Collection<String> systemIds){
         Config before=work;
-        async("Preparando consola y sus reglas",()->before.importSystemsFrom(source,Collections.singleton(systemId)),result->{
-            String detail=result.summary()+"\n\nSe copiarán los datos y comandos de esta consola junto con las reglas necesarias. No se copiarán juegos ni ROMs. Las rutas se conservarán como aparecen en el origen.";
+        async("Preparando consolas y sus reglas",()->before.importSystemsFrom(source,new LinkedHashSet<>(systemIds)),result->{
+            if(result.systems==0){msg("No hay consolas nuevas para incorporar; las que ya existen se han conservado.");return;}
+            String detail=result.summary()+"\\n\\nSe copiarán los datos y comandos de las consolas seleccionadas junto con las reglas necesarias. No se copiarán juegos ni ROMs. Las rutas se conservarán como aparecen en el origen.";
             confirm("Revisar incorporación",detail,()->{
-                try{storage.snapshot(work);draft(result.config,"Importación de consola externa");render("Editar");msg("Consola incorporada al borrador.");}
+                try{storage.snapshot(work);draft(result.config,"Importación de consolas externas");render("Editar");msg("Consolas incorporadas al borrador.");}
                 catch(Exception e){error(e);}
             });
         });
