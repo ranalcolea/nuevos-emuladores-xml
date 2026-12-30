@@ -174,6 +174,98 @@ public final class Config {
         return writer.toString();
     }
 
+    /** Returns one complete emulator rule as an independent XML fragment. */
+    public String emulatorXmlFragment(String emulatorId)throws Exception{
+        Element emulator=find(parse(rules).getDocumentElement(),"emulator",emulatorId,true);
+        if(emulator==null)throw new IOException("Regla de emulador no encontrada: "+emulatorId);
+        return xmlFragment(emulator);
+    }
+
+    /** Returns one launch command from a source system as an independent XML fragment. */
+    public String commandXmlFragment(String systemId,int index)throws Exception{
+        Element system=find(parse(systems).getDocumentElement(),"system",systemId,false);
+        if(system==null)throw new IOException("Sistema de origen no encontrado.");
+        List<Element> commands=children(system,"command");
+        if(index<0||index>=commands.size())throw new IOException("Comando de origen no encontrado.");
+        return xmlFragment(commands.get(index));
+    }
+
+    private static String xmlFragment(Element element)throws Exception{
+        TransformerFactory factory=TransformerFactory.newInstance();
+        Transformer transformer=factory.newTransformer();
+        transformer.setOutputProperty(OutputKeys.ENCODING,"UTF-8");
+        transformer.setOutputProperty(OutputKeys.INDENT,"yes");
+        transformer.setOutputProperty(OutputKeys.OMIT_XML_DECLARATION,"yes");
+        StringWriter writer=new StringWriter();
+        transformer.transform(new DOMSource(element),new StreamResult(writer));
+        return writer.toString();
+    }
+
+    /** Imports a single external rule. A different rule with the same ID gets a fresh ID. */
+    public Config importExternalRuleFrom(Config foreign,String sourceId)throws Exception{
+        if(!validate().ok())throw new IOException("Repara primero el borrador actual.");
+        if(!foreign.validate().ok())throw new IOException("Los XML de origen no son válidos.");
+        Element source=find(parse(foreign.rules).getDocumentElement(),"emulator",sourceId,true);
+        if(source==null)throw new IOException("Regla externa no encontrada.");
+        Document target=parse(rules);Element root=target.getDocumentElement();
+        Element current=find(root,"emulator",sourceId,true);
+        if(current!=null&&current.isEqualNode(source))return this;
+        Set<String> used=new HashSet<>();for(Element e:children(root,"emulator"))used.add(id(e));
+        String targetId=sourceId;
+        if(current!=null)targetId=freeId(sourceId,used);
+        Element copy=(Element)target.importNode(source,true);copy.setAttribute("name",targetId);root.appendChild(copy);
+        Config result=new Config(serialize(target),systems);
+        Report report=result.validate();if(!report.ok())throw new IOException("La regla no se puede incorporar: "+report.detail());
+        return result;
+    }
+
+    /** Adds one external launch command to an existing local system without replacing local commands. */
+    public Config importExternalCommandFrom(Config foreign,String sourceSystemId,int commandIndex)throws Exception{
+        if(!validate().ok())throw new IOException("Repara primero el borrador actual.");
+        if(!foreign.validate().ok())throw new IOException("Los XML de origen no son válidos.");
+        Document sourceSystems=parse(foreign.systems),sourceRules=parse(foreign.rules);
+        Element sourceSystem=find(sourceSystems.getDocumentElement(),"system",sourceSystemId,false);
+        if(sourceSystem==null)throw new IOException("Sistema de origen no encontrado.");
+        List<Element> sourceCommands=children(sourceSystem,"command");
+        if(commandIndex<0||commandIndex>=sourceCommands.size())throw new IOException("Comando de origen no encontrado.");
+        Document localSystems=parse(systems),localRules=parse(rules);
+        Element localSystem=find(localSystems.getDocumentElement(),"system",sourceSystemId,false);
+        if(localSystem==null)throw new IOException("Primero añade la consola completa: no existe ese sistema en tu configuración.");
+        Element incoming=sourceCommands.get(commandIndex);
+        String label=incoming.getAttribute("label"),commandText=incoming.getTextContent();
+        for(Element existing:children(localSystem,"command")){
+            if(existing.getAttribute("label").equals(label)){
+                if(existing.getTextContent().equals(commandText))return this;
+                throw new IOException("Ya existe una opción de apertura con la etiqueta «"+label+"». No se ha sustituido.");
+            }
+        }
+        Element localRuleRoot=localRules.getDocumentElement();
+        Set<String> used=new HashSet<>();for(Element e:children(localRuleRoot,"emulator"))used.add(id(e));
+        Map<String,String> remap=new LinkedHashMap<>();
+        Matcher matcher=REF.matcher(commandText);
+        while(matcher.find()){
+            String sourceId=matcher.group(1);
+            if(remap.containsKey(sourceId))continue;
+            Element sourceRule=find(sourceRules.getDocumentElement(),"emulator",sourceId,true);
+            if(sourceRule==null)throw new IOException("Falta la regla externa "+sourceId+".");
+            Element current=find(localRuleRoot,"emulator",sourceId,true);
+            String targetId=sourceId;
+            if(current!=null&&!current.isEqualNode(sourceRule))targetId=freeId(sourceId,used);
+            else if(current==null)used.add(sourceId);
+            if(current==null||!current.isEqualNode(sourceRule)){
+                Element copy=(Element)localRules.importNode(sourceRule,true);copy.setAttribute("name",targetId);localRuleRoot.appendChild(copy);
+            }
+            remap.put(sourceId,targetId);
+        }
+        StringBuffer rewritten=new StringBuffer();matcher=REF.matcher(commandText);
+        while(matcher.find())matcher.appendReplacement(rewritten,Matcher.quoteReplacement("%EMULATOR_"+remap.get(matcher.group(1))+"%"));
+        matcher.appendTail(rewritten);
+        Element copy=(Element)localSystems.importNode(incoming,true);copy.setTextContent(rewritten.toString());localSystem.appendChild(copy);
+        Config result=new Config(serialize(localRules),serialize(localSystems));
+        Report report=result.validate();if(!report.ok())throw new IOException("El comando no se puede incorporar: "+report.detail());
+        return result;
+    }
+
     /** Replaces exactly one system from an edited fragment, without changing its identity. */
     public Config replaceSystemXmlFragment(String originalId,String fragment)throws Exception{
         Document edited=parse(fragment);
