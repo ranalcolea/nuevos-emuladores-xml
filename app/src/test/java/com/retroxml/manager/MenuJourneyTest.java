@@ -98,7 +98,7 @@ public class MenuJourneyTest {
         click("Editar");click("Ver mis consolas y sus emuladores");has("Tus sistemas y consolas");
         EditText query=widget(a.getWindow().getDecorView(),EditText.class);assertNotNull(query);query.setText("pcfx");idle();
         ListView list=widget(a.getWindow().getDecorView(),ListView.class);int selected=-1;for(int j=0;j<list.getAdapter().getCount();j++)if(list.getAdapter().getItem(j).toString().equals("pcfx"))selected=j;assertTrue(selected>=0);
-        list.performItemClick(list.getAdapter().getView(selected,null,list),selected,selected);idle();option(0);
+        list.performItemClick(list.getAdapter().getView(selected,null,list),selected,selected);idle();has("1. Fragmento XML de esta consola");click("Editar nombre y datos");
         has("Editar consola");editor(a.getWindow().getDecorView()).setText("PC-FX editada");click("Guardar datos de la consola");has("Editar configuración");
         com.retroxml.manager.Config reopened=Storage.readZip(new java.io.FileInputStream(new java.io.File(a.getFilesDir(),"draft.zip")));
         assertEquals("PC-FX editada",reopened.systemMetadata("pcfx")[1]);assertEquals(before[3],reopened.systemMetadata("pcfx")[3]);assertEquals(original.commandsFor("pcfx"),reopened.commandsFor("pcfx"));assertEquals(original.rules,reopened.rules);
