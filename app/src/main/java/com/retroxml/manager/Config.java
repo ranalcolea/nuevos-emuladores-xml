@@ -183,6 +183,9 @@ public final class Config {
         StringWriter w=new StringWriter();t.transform(new DOMSource(d),new StreamResult(w));
         String xml=w.toString().replace("\r\n","\n").replace('\r','\n');
         xml=xml.replaceFirst("^<\\?xml[^?]*\\?>","<?xml version=\"1.0\"?>");
+        // Pretty transformers may inject indentation inside comment-only commands.
+        // That whitespace becomes command text in ES-DE, so collapse only this empty shape.
+        xml=xml.replaceAll("(?s)(<command(?:\\\\s+[^>]*)?>)\\\\s*(<!--.*?-->)(\\\\s*</command>)","$1$2</command>");
         String root=d.getDocumentElement().getTagName();
         if("systemList".equals(root))xml=xml.replaceAll("(?m)(</system>)[ \\t]*\\n([ \\t]*<system>)","$1\n\n$2");
         else if("ruleList".equals(root))xml=xml.replaceAll("(?m)(</emulator>)[ \\t]*\\n([ \\t]*<emulator\\b)","$1\n\n$2");
