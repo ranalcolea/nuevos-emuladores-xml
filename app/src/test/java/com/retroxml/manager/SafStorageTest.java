@@ -115,6 +115,15 @@ public class SafStorageTest {
         provider.seed();File backup=storage.commit(child,OLD,NEXT);assertTrue(storage.same(OLD,Storage.readZipUnchecked(new FileInputStream(backup))));assertTrue(storage.same(NEXT,storage.load(child)));assertFalse(storage.pending());
     }
     private Uri selectedDocument(String name){return DocumentsContract.buildDocumentUri(AUTH,provider.file(CHILD,name).id);}
+    @Test public void sameSelectedDocumentCannotRepresentBothOriginalXmlFiles()throws Exception{
+        provider.seed();Uri rules=selectedDocument(Config.RULES);
+        Uri treeAlias=DocumentsContract.buildDocumentUriUsingTree(root,provider.file(CHILD,Config.RULES).id);
+        try{storage.loadDocuments(rules,treeAlias);fail();}catch(IOException expected){
+            assertTrue(expected.getMessage().contains("distintos"));
+        }
+        try{storage.commitDocuments(rules,treeAlias,OLD,NEXT);fail();}catch(IOException expected){}
+        assertEquals(0,provider.writes);assertFalse(storage.pending());
+    }
     @Test public void selectedOriginalDocumentsCanBeSavedDirectlyWithVerifiedBackup()throws Exception{
         provider.seed();Uri rules=selectedDocument(Config.RULES),systems=selectedDocument(Config.SYSTEMS);
         File backup=storage.commitDocuments(rules,systems,OLD,NEXT);
