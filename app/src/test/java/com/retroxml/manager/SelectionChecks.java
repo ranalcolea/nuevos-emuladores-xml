@@ -114,7 +114,6 @@ final class SelectionChecks {
         check(intentional.items.stream().anyMatch(i->i.system.equals("saga")));
         try { reuse.core("Invalid","../invalid.so"); throw new AssertionError(); }
         catch(IOException expected) { check(expected.getMessage().contains(".so")); }
-    }
         Config detail=config(local,system("pico8",first)+system("other",ph));
         String fragment=detail.systemXmlFragment("pico8");
         check(fragment.contains("<name>pico8</name>"));
@@ -133,6 +132,7 @@ final class SelectionChecks {
         } catch(IOException expected) {
             check(expected.getMessage().contains("identificador"));
         }
+    }
 
     public static void main(String[] args) throws Exception { run(); }
 }
