@@ -1,7 +1,7 @@
 name: RetroXML 1.22
 'on':
   push:
-    branches: ['main', 'feature/importar-sistemas-xml-completo', 'feature/comparacion-detallada-importacion-xml']
+    branches: ['main', 'feature/importar-sistemas-xml-completo', 'feature/retroxml-1.22-importacion-selectiva']
   pull_request:
     branches: ['main']
   workflow_dispatch:
