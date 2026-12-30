@@ -1291,7 +1291,7 @@ public class MainActivity extends Activity {
             commandsCard.addView(text("3. Opciones para abrir los juegos",17,TEAL,true));
             if(commands.isEmpty())commandsCard.addView(text("Esta consola todavía no tiene comandos de apertura.",14,GOLD,false));
             for(int i=0;i<commands.size();i++){
-                String row=commands.get(i);int nl=row.indexOf('\\n');
+                String row=commands.get(i);int nl=row.indexOf('\n');
                 String label=nl<0?"Sin etiqueta":row.substring(0,nl);
                 String command=nl<0?row:row.substring(nl+1);
                 LinearLayout item=card(commandsCard);
