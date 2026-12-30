@@ -131,7 +131,7 @@ public class MainActivity extends Activity {
     }
     private void navigate(String page){if(page.equals(currentPage))return;if(page.equals("Detectar")&&!currentPage.equals("Asistente"))preferredSystem="";if(editGuard.getAsBoolean())confirm("Salir sin aceptar","Los cambios de este formulario no se guardarán.",()->render(page));else render(page);}
     @Override public void onBackPressed(){
-        switch(currentPage){case "Inicio":super.onBackPressed();break;case "Asistente":navigate("Detectar");break;case "Fuentes":navigate("Inicio");break;case "Comparar":case "Sistemas":navigate("Editar");break;case "Editar XML":case "Regla":case "Comando":case "Sistema":navigate("Editar");break;default:navigate("Inicio");break;}
+        switch(currentPage){case "Inicio":super.onBackPressed();break;case "Asistente":navigate("Detectar");break;case "Fuentes":navigate("Inicio");break;case "Comparar":case "Sistemas":navigate("Editar");break;case "DetalleSistema":navigate("Sistemas");break;case "Editar XML":case "Regla":case "Comando":case "Sistema":navigate("Editar");break;default:navigate("Inicio");break;}
     }
     private void saveControls(LinearLayout panel,Config.Report report){
         String status;
@@ -1251,22 +1251,89 @@ public class MainActivity extends Activity {
             filter.run();
         }catch(Exception e){error(e);}
     }
-    private void openSystemActions(String id){
+    private void openSystemActions(String id){showSystemDetails(id);}
+
+    private void showSystemDetails(String id){
         try{
-            String[] m=work.systemMetadata(id);List<String> commands=work.commandsFor(id);
-            String full=m[1].isEmpty()?id:m[1];
-            String info="Identificador: "+id+"\\nCarpeta de juegos: "+m[2]+"\\nFormatos: "+m[3]+"\\nAlternativas de emulador: "+commands.size();
-            new AlertDialog.Builder(this).setTitle(full).setMessage(info)
-                .setItems(new String[]{"Editar nombre y datos","Ver o editar emuladores","Añadir otro emulador","Detectar una app para esta consola","Duplicar consola completa","Eliminar consola"},(d,k)->{
-                    if(k==0)systemForm(id);
-                    else if(k==1)commandsForSystem(id);
-                    else if(k==2)manualCommand(id);
-                    else if(k==3){preferredSystem=id;render("Detectar");}
-                    else if(k==4)duplicateSystem(id);
-                    else confirm("Eliminar consola", "Se quitará de la configuración ES-DE. No se borrarán juegos, carpetas ni archivos.",()->{try{draft(work.removeSystem(id),"Sistema eliminado del borrador");render("Editar");}catch(Exception e){error(e);}});
-                }).setNegativeButton("Cerrar",null).show();
+            String[] meta=work.systemMetadata(id);
+            List<String> commands=work.commandsFor(id);
+            List<String[]> emulators=work.emulatorsForSystem(id);
+            String full=meta[1].isEmpty()?id:meta[1];
+            render("DetalleSistema");body.removeAllViews();
+            heading(full,"Detalles de esta consola · "+id);
+            LinearLayout summary=card(body);
+            summary.addView(text("Datos principales",16,TEAL,true));
+            summary.addView(text("Carpeta de juegos: "+meta[2]+"\\nFormatos: "+meta[3]+"\\nPlataforma: "+(meta[4].isEmpty()?"No indicada":meta[4])+"\\nTema: "+(meta[5].isEmpty()?"No indicado":meta[5]),13,MUTED,false));
+            button(summary,"Editar nombre y datos",TEAL,()->systemForm(id));
+
+            LinearLayout xmlCard=card(body);
+            xmlCard.addView(text("1. Fragmento XML de esta consola",17,TEAL,true));
+            xmlCard.addView(text("Este es el bloque real de es_systems.xml que define el sistema seleccionado.",13,MUTED,false));
+            TextView xml=text(work.systemXmlFragment(id),12,TEXT,false);
+            xml.setTypeface(Typeface.MONOSPACE);xml.setTextIsSelectable(true);xml.setPadding(dp(10),dp(10),dp(10),dp(10));
+            xml.setBackground(box(0xff101529,0xff3d4968,8));
+            xmlCard.addView(xml,new LinearLayout.LayoutParams(-1,-2));
+            button(xmlCard,"Editar este fragmento XML",PINK,()->editSystemXmlFragment(id));
+
+            LinearLayout emulatorCard=card(body);
+            emulatorCard.addView(text("2. Emuladores asociados",17,TEAL,true));
+            emulatorCard.addView(text("Son las reglas que aparecen en los comandos de esta consola.",13,MUTED,false));
+            if(emulators.isEmpty())emulatorCard.addView(text("No hay emuladores asociados todavía.",14,GOLD,false));
+            for(String[] emulator:emulators){
+                LinearLayout item=card(emulatorCard);
+                item.addView(text(emulator[0],15,TEXT,true));
+                item.addView(text(emulator[1],12,MUTED,false));
+            }
+            button(emulatorCard,"Ver y editar opciones de apertura",TEAL,()->commandsForSystem(id));
+            button(emulatorCard,"Añadir otro emulador",PINK,()->manualCommand(id));
+
+            LinearLayout commandsCard=card(body);
+            commandsCard.addView(text("3. Opciones para abrir los juegos",17,TEAL,true));
+            if(commands.isEmpty())commandsCard.addView(text("Esta consola todavía no tiene comandos de apertura.",14,GOLD,false));
+            for(int i=0;i<commands.size();i++){
+                String row=commands.get(i);int nl=row.indexOf('\\n');
+                String label=nl<0?"Sin etiqueta":row.substring(0,nl);
+                String command=nl<0?row:row.substring(nl+1);
+                LinearLayout item=card(commandsCard);
+                item.addView(text(label.isEmpty()?"Opción "+(i+1):label,14,TEXT,true));
+                TextView commandText=text(command,12,MUTED,false);commandText.setTypeface(Typeface.MONOSPACE);commandText.setTextIsSelectable(true);item.addView(commandText);
+                final int index=i;button(item,"Editar esta opción",TEAL,()->editCommand(id,index,row));
+            }
+
+            button(body,"Detectar una app para esta consola",GOLD,()->{preferredSystem=id;render("Detectar");});
+            button(body,"Duplicar consola completa",MUTED,()->duplicateSystem(id));
+            button(body,"Eliminar consola",PINK,()->confirm("Eliminar consola","Se quitará de la configuración ES-DE. No se borrarán juegos, carpetas ni archivos.",()->{try{draft(work.removeSystem(id),"Sistema eliminado del borrador");render("Editar");}catch(Exception e){error(e);}}));
+            saveControls(card(body),work.validate());
+            button(body,"Volver a mis consolas",MUTED,()->manageSystems());
         }catch(Exception e){error(e);}
     }
+
+    private void editSystemXmlFragment(String id){
+        try{
+            String original=work.systemXmlFragment(id);
+            EditText editor=new EditText(this);
+            editor.setText(original);editor.setTextSize(13);editor.setTypeface(Typeface.MONOSPACE);
+            editor.setGravity(Gravity.TOP|Gravity.START);editor.setMinLines(10);editor.setMaxLines(22);
+            editor.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+            editor.setFilters(new android.text.InputFilter[]{(source,start,end,dest,dstart,dend)->{
+                if(dest.length()-(dend-dstart)+(end-start)>Config.LIMIT){msg("El fragmento supera el tamaño permitido.");return dest.subSequence(dstart,dend);}
+                return null;
+            }});
+            AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Editar XML · "+id).setView(editor)
+                .setNegativeButton("Cancelar",null).setPositiveButton("Validar y guardar",null).create();
+            dialog.show();
+            dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener(v->{
+                try{
+                    Config updated=work.replaceSystemXmlFragment(id,editor.getText().toString());
+                    if(updated==work){dialog.dismiss();return;}
+                    storage.snapshot(work);draft(updated,"Fragmento XML de "+id+" editado");
+                    dialog.dismiss();showSystemDetails(id);msg("Fragmento XML validado y guardado en el borrador.");
+                }catch(Exception e){error(e);}
+            });
+            dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+        }catch(Exception e){error(e);}
+    }
+
     private void duplicateSystem(String old){
         render("Sistema");body.removeAllViews();heading("DUPLICAR SISTEMA",old+" · copia todas las extensiones y comandos, sin copiar ROMs.");
         EditText id=field(body,"Nuevo identificador",old+"-copia",false),full=field(body,"Nuevo nombre visible",old+" copia",false);
