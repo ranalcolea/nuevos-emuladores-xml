@@ -228,8 +228,10 @@ public final class Config {
 
     private static String equivalentRuleId(Element root,Element source){
         Element normalized=(Element)source.cloneNode(true);normalized.removeAttribute("name");
+        removeFormattingWhitespace(normalized);
         for(Element candidate:children(root,"emulator")){
             Element existing=(Element)candidate.cloneNode(true);existing.removeAttribute("name");
+            removeFormattingWhitespace(existing);
             if(existing.isEqualNode(normalized))return id(candidate);
         }
         return null;
