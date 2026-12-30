@@ -327,6 +327,15 @@ public final class Config {
             m.put(id(e),a);
         }return m;
     }
+    /** Ordered command labels and raw command text for one source system. */
+    public List<String[]> systemCommandDetails(String systemId)throws Exception{
+        Element system=find(parse(systems).getDocumentElement(),"system",systemId,false);
+        if(system==null)throw new IOException("Sistema no encontrado");
+        List<String[]> result=new ArrayList<>();
+        for(Element command:children(system,"command"))
+            result.add(new String[]{command.getAttribute("label"),command.getTextContent()});
+        return result;
+    }
     public List<String> commandRows(String emulator)throws Exception{
         List<String> result=new ArrayList<>();
         for(Element e:children(parse(systems).getDocumentElement(),"system"))for(Element c:children(e,"command"))
