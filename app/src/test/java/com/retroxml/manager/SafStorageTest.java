@@ -114,6 +114,40 @@ public class SafStorageTest {
     @Test public void verifiedCommitAndExactBackup()throws Exception{
         provider.seed();File backup=storage.commit(child,OLD,NEXT);assertTrue(storage.same(OLD,Storage.readZipUnchecked(new FileInputStream(backup))));assertTrue(storage.same(NEXT,storage.load(child)));assertFalse(storage.pending());
     }
+    private Uri selectedDocument(String name){return DocumentsContract.buildDocumentUri(AUTH,provider.file(CHILD,name).id);}
+    @Test public void selectedOriginalDocumentsCanBeSavedDirectlyWithVerifiedBackup()throws Exception{
+        provider.seed();Uri rules=selectedDocument(Config.RULES),systems=selectedDocument(Config.SYSTEMS);
+        File backup=storage.commitDocuments(rules,systems,OLD,NEXT);
+        assertTrue(storage.same(OLD,Storage.readZipUnchecked(new FileInputStream(backup))));
+        assertTrue(storage.same(NEXT,storage.loadDocuments(rules,systems)));
+        assertEquals(2,provider.writes);assertFalse(storage.pending());
+    }
+    @Test public void selectedOriginalConflictDoesNotWriteEitherFile()throws Exception{
+        provider.seed();Uri rules=selectedDocument(Config.RULES),systems=selectedDocument(Config.SYSTEMS);
+        provider.replace(CHILD,Config.SYSTEMS,EXTERNAL);
+        try{storage.commitDocuments(rules,systems,OLD,NEXT);fail();}catch(IOException expected){
+            assertTrue(expected.getMessage().contains("cambiado"));
+        }
+        assertEquals(0,provider.writes);assertEquals(OLD.rules,provider.value(CHILD,Config.RULES));
+        assertEquals(EXTERNAL,provider.value(CHILD,Config.SYSTEMS));assertFalse(storage.pending());
+    }
+    @Test public void selectedOriginalPartialWriteRollsBackOnlyTheAttemptedFile()throws Exception{
+        provider.seed();Uri rules=selectedDocument(Config.RULES),systems=selectedDocument(Config.SYSTEMS);
+        provider.partialRulesFailure=true;
+        try{storage.commitDocuments(rules,systems,OLD,NEXT);fail();}catch(IOException expected){}
+        assertEquals(OLD.rules,provider.value(CHILD,Config.RULES));
+        assertEquals(EXTERNAL,provider.value(CHILD,Config.SYSTEMS));
+        assertFalse(storage.pending());
+    }
+    @Test public void selectedOriginalsJournalCanRecoverAfterInterruptedWrite()throws Exception{
+        provider.seed();Uri rules=selectedDocument(Config.RULES),systems=selectedDocument(Config.SYSTEMS);
+        File backup=storage.snapshot(OLD);try(FileOutputStream out=new FileOutputStream(new File(storage.state,"pending-next.zip"))){Storage.writeZip(NEXT,out);}
+        org.json.JSONObject j=new org.json.JSONObject();j.put("version",3);j.put("direct",true);j.put("backup",backup.getName());j.put("rules",rules.toString());j.put("systems",systems.toString());j.put("touched",1);
+        storage.textFile(new File(storage.state,"pending.txt"),j.toString());
+        provider.replace(CHILD,Config.RULES,NEXT.rules);
+        assertTrue(storage.pendingIsDirect());assertEquals(rules,storage.recover());
+        assertTrue(storage.same(OLD,storage.loadDocuments(rules,systems)));assertFalse(storage.pending());
+    }
     @Test public void conflictBeforeCommitDoesNotWriteAnything()throws Exception{
         provider.seed();provider.replace(CHILD,Config.SYSTEMS,EXTERNAL);
         try{storage.commit(child,OLD,NEXT);fail();}catch(IOException expected){}
