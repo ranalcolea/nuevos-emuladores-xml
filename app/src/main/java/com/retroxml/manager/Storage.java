@@ -76,7 +76,7 @@ public final class Storage {
     public Config load(Uri dir)throws Exception{return loadPair(pairUris(dir));}
     /** Reads the exact two documents selected with ACTION_OPEN_DOCUMENT. */
     public Config loadDocuments(Uri rules,Uri systems)throws Exception{
-        if(rules==null||systems==null||rules.equals(systems))throw new IOException("Selecciona los dos XML originales por separado.");
+        if(rules==null||systems==null||sameDocument(rules,systems))throw new IOException("Selecciona dos archivos XML originales distintos.");
         return loadPair(new Uri[]{rules,systems});
     }
     public int present(Uri dir)throws Exception{return (child(dir,Config.RULES)==null?0:1)+(child(dir,Config.SYSTEMS)==null?0:1);}
@@ -243,7 +243,7 @@ public final class Storage {
     /** Saves back to the exact XML document URIs selected by the user. */
     public synchronized File commitDocuments(Uri rules,Uri systems,Config expected,Config next)throws Exception{
         if(pending())throw new IOException("Recupera antes la operación pendiente.");
-        if(rules==null||systems==null||rules.equals(systems))throw new IOException("Los XML originales seleccionados no son válidos.");
+        if(rules==null||systems==null||sameDocument(rules,systems))throw new IOException("Los XML originales seleccionados deben ser dos documentos distintos.");
         Config now=loadDocuments(rules,systems);
         if(!same(now,expected))throw new IOException("Los XML seleccionados han cambiado desde que los abriste. Vuelve a abrirlos para no sobrescribir cambios externos.");
         if(!next.validate().ok())throw new IOException(next.validate().detail());
