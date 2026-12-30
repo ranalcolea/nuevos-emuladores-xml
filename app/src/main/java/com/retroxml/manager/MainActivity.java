@@ -272,7 +272,7 @@ public class MainActivity extends Activity {
         Config before=work;
         async("Preparando consolas y sus reglas",()->before.importSystemsFrom(source,new LinkedHashSet<>(systemIds)),result->{
             if(result.systems==0){msg("No hay consolas nuevas para incorporar; las que ya existen se han conservado.");return;}
-            String detail=result.summary()+"\\n\\nSe copiarán los datos y comandos de las consolas seleccionadas junto con las reglas necesarias. No se copiarán juegos ni ROMs. Las rutas se conservarán como aparecen en el origen.";
+            String detail=result.summary()+"\n\nSe copiarán los datos y comandos de las consolas seleccionadas junto con las reglas necesarias. No se copiarán juegos ni ROMs. Las rutas se conservarán como aparecen en el origen.";
             confirm("Revisar incorporación",detail,()->{
                 try{storage.snapshot(work);draft(result.config,"Importación de consolas externas");render("Editar");msg("Consolas incorporadas al borrador.");}
                 catch(Exception e){error(e);}
