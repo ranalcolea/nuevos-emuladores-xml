@@ -76,6 +76,7 @@ jobs:
                       'selectedOriginalConflictDoesNotWriteEitherFile',
                       'selectedOriginalPartialWriteRollsBackOnlyTheAttemptedFile',
                       'selectedOriginalsJournalCanRecoverAfterInterruptedWrite',
+                      'sameSelectedDocumentCannotRepresentBothOriginalXmlFiles',
                       'twoSeparateXmlFilesOpenAsExactDraftWithoutWritingOriginals'}
           passed = set()
           results = []
