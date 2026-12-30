@@ -1524,6 +1524,7 @@ public class MainActivity extends Activity {
         getPreferences(0).edit().remove("pendingPersonalRulesUri").commit();
     }
     private void bindSelectedDocuments(Uri rules,Uri systems,Config c)throws Exception{
+        if(rules==null||systems==null||Storage.sameDocument(rules,systems))throw new IOException("Selecciona dos documentos distintos: es_find_rules.xml y es_systems.xml.");
         clearSelectedOriginals();clearFolderBinding();
         String label=selectedDocumentName(rules,"es_find_rules.xml")+" + "+selectedDocumentName(systems,"es_systems.xml");
         saveLocal("base.zip",c);saveLocal("draft.zip",c);
