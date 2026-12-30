@@ -174,30 +174,115 @@ public class MainActivity extends Activity {
         try{
             Config.Report validation=source.validate();
             if(!validation.ok())throw new IOException("Los archivos de origen no son válidos: "+validation.detail());
-            List<String[]> systems=source.systemDetails();if(systems.isEmpty())throw new IOException("El archivo no contiene sistemas importables.");
+            List<String[]> systems=source.systemDetails();
+            if(systems.isEmpty())throw new IOException("El archivo no contiene sistemas importables.");
             List<String> ids=new ArrayList<>(),display=new ArrayList<>();
             for(String[] m:systems){
-                String id=m[0];ids.add(id);
-                String full=m[1].isEmpty()?id:m[1];
-                display.add(full+" ("+id+")  ·  "+m[3]+"  ·  "+m[6]+" emulador(es)");
+                ids.add(m[0]);
+                String full=m[1].isEmpty()?m[0]:m[1];
+                display.add(full+" ("+m[0]+")  ·  "+m[3]+"  ·  "+m[6]+" opción(es) de apertura");
             }
-            String[] rows=display.toArray(new String[0]);boolean[] checked=new boolean[rows.length];
-            new AlertDialog.Builder(this).setTitle("1. Elige las consolas que quieres copiar")
-                .setMessage("Puedes marcar varias. Se copiarán sus datos, comandos y las reglas de emulador que necesiten. No se copian juegos ni ROMs.")
-                .setMultiChoiceItems(rows,checked,(dialog,which,isChecked)->checked[which]=isChecked)
-                .setPositiveButton("Ver resumen",(dialog,which)->{
-                    List<String> selected=new ArrayList<>();for(int i=0;i<checked.length;i++)if(checked[i])selected.add(ids.get(i));
-                    if(selected.isEmpty()){msg("Marca al menos una consola para continuar.");return;}
-                    Config before=work;
-                    async("Preparando consolas y emuladores",()->before.importSystemsFrom(source,selected),result->{
-                        String detail=result.summary()+"\\n\\nSe conservará lo que ya tienes. Las rutas de juegos se copian como aparecen en el archivo de origen; revísalas antes de guardar.";
-                        new AlertDialog.Builder(this).setTitle("2. Revisa lo que se va a copiar").setMessage(detail)
-                            .setPositiveButton("Añadir a mis sistemas",(d,w)->{try{storage.snapshot(work);draft(result.config,"Importación de sistemas externos");render("Editar");msg("Consolas añadidas al borrador. Puedes revisarlas en Sistemas y consolas.");}catch(Exception e){error(e);}})
-                            .setNegativeButton("Volver",null).show();
-                    });
-                }).setNegativeButton("Cancelar",null).show();
+            String[] rows=display.toArray(new String[0]);
+            new AlertDialog.Builder(this).setTitle("Consolas encontradas · toca para inspeccionar")
+                .setMessage("Abre cada consola para ver sus datos, el XML completo, las reglas de emulador y cada opción de apertura. Nada se añade hasta que lo confirmes.")
+                .setItems(rows,(dialog,which)->showExternalSystem(source,ids.get(which)))
+                .setNegativeButton("Cerrar",null).show();
         }catch(Exception e){error(e);}
     }
+
+    private void showExternalSystem(Config source,String systemId){
+        try{
+            String[] meta=null;
+            for(String[] row:source.systemDetails())if(row[0].equals(systemId)){meta=row;break;}
+            if(meta==null)throw new IOException("Sistema de origen no encontrado.");
+            List<String> entries=new ArrayList<>();
+            List<Runnable> actions=new ArrayList<>();
+            entries.add("Ver fragmento XML completo de <system>");
+            actions.add(()->showExternalFragment("XML de la consola · "+systemId,safeSystemFragment(source,systemId),null));
+            entries.add("Copiar fragmento XML de <system>");
+            actions.add(()->copyText(safeSystemFragment(source,systemId),"XML de la consola copiado."));
+            entries.add("Añadir esta consola completa al borrador");
+            actions.add(()->importExternalSystem(source,systemId));
+            entries.add("— EMULADORES ASOCIADOS —");
+            actions.add(()->{});
+            for(String[] emulator:source.emulatorsForSystem(systemId)){
+                String id=emulator[0],packages=emulator[1];
+                entries.add("Regla "+id+"\n"+packages);
+                actions.add(()->showExternalRule(source,id));
+            }
+            entries.add("— OPCIONES DE APERTURA —");
+            actions.add(()->{});
+            List<String> commands=source.commandRows(systemId);
+            // commandRows is display-only; use the actual ordered XML command list for actions.
+            for(int i=0;i<commands.size();i++){
+                final int index=i;
+                String row=commands.get(i);int newline=row.indexOf('\n');
+                String summary=newline<0?row:row.substring(0,newline);
+                entries.add("Opción "+(i+1)+" · "+summary);
+                actions.add(()->showExternalCommand(source,systemId,index));
+            }
+            String info="Nombre: "+meta[1]+"\nIdentificador: "+meta[0]+"\nCarpeta ROM: "+meta[2]+"\nExtensiones: "+meta[3]+"\nPlataforma: "+meta[4]+"\nTema: "+meta[5]+"\nOpciones: "+meta[6]+"\n\nSelecciona una sección para inspeccionar o reutilizarla.";
+            new AlertDialog.Builder(this).setTitle(meta[1].isEmpty()?systemId:meta[1]).setMessage(info)
+                .setItems(entries.toArray(new String[0]),(d,which)->actions.get(which).run())
+                .setPositiveButton("Añadir consola completa",(d,w)->importExternalSystem(source,systemId))
+                .setNegativeButton("Volver",null).show();
+        }catch(Exception e){error(e);}
+    }
+
+    private String safeSystemFragment(Config source,String id){
+        try{return source.systemXmlFragment(id);}catch(Exception e){return "No se pudo leer el fragmento: "+e.getMessage();}
+    }
+    private void showExternalRule(Config source,String id){
+        try{
+            String fragment=source.emulatorXmlFragment(id);
+            showExternalFragment("Regla de emulador · "+id,fragment,()->{
+                try{Config next=work.importExternalRuleFrom(source,id);commitExternalPart(next,"Regla externa "+id);}
+                catch(Exception e){error(e);}
+            });
+        }catch(Exception e){error(e);}
+    }
+    private void showExternalCommand(Config source,String systemId,int index){
+        try{
+            String fragment=source.commandXmlFragment(systemId,index);
+            showExternalFragment("Opción de apertura · "+systemId,fragment,()->{
+                try{Config next=work.importExternalCommandFrom(source,systemId,index);commitExternalPart(next,"Opción de apertura de "+systemId);}
+                catch(Exception e){error(e);}
+            });
+        }catch(Exception e){error(e);}
+    }
+    private void showExternalFragment(String title,String fragment,Runnable add){
+        TextView content=text(fragment,12,TEXT,false);content.setTypeface(Typeface.MONOSPACE);
+        content.setTextIsSelectable(true);content.setPadding(dp(12),dp(10),dp(12),dp(10));
+        ScrollView view=new ScrollView(this);view.addView(content);
+        AlertDialog.Builder builder=new AlertDialog.Builder(this).setTitle(title).setView(view)
+            .setPositiveButton("Copiar XML",(d,w)->copyText(fragment,"Fragmento XML copiado."))
+            .setNegativeButton("Cerrar",null);
+        if(add!=null)builder.setNeutralButton("Añadir al borrador",(d,w)->add.run());
+        builder.show();
+    }
+    private void copyText(String value,String message){
+        ClipboardManager clipboard=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+        if(clipboard==null){msg("No se pudo acceder al portapapeles.");return;}
+        clipboard.setPrimaryClip(ClipData.newPlainText("Fragmento XML",value));msg(message);
+    }
+    private void importExternalSystem(Config source,String systemId){
+        Config before=work;
+        async("Preparando consola y sus reglas",()->before.importSystemsFrom(source,Collections.singleton(systemId)),result->{
+            String detail=result.summary()+"\n\nSe copiarán los datos y comandos de esta consola junto con las reglas necesarias. No se copiarán juegos ni ROMs. Las rutas se conservarán como aparecen en el origen.";
+            confirm("Revisar incorporación",detail,()->{
+                try{storage.snapshot(work);draft(result.config,"Importación de consola externa");render("Editar");msg("Consola incorporada al borrador.");}
+                catch(Exception e){error(e);}
+            });
+        });
+    }
+    private void commitExternalPart(Config next,String label)throws Exception{
+        if(next.rules.equals(work.rules)&&next.systems.equals(work.systems)){msg("Ese fragmento ya está incorporado.");return;}
+        confirm("Añadir al borrador",label+"\n\nNo se reemplazarán sistemas, reglas ni opciones locales existentes. Se guardará una copia previa.",()->{
+            try{storage.snapshot(work);draft(next,"Importación selectiva · "+label);render("Editar");msg("Fragmento añadido al borrador. Todavía no se ha escrito en la carpeta ES-DE.");}
+            catch(Exception e){error(e);}
+        });
+    }
+
     private void openPersonalFiles(){
         new AlertDialog.Builder(this).setTitle("Abrir mis archivos XML").setItems(
             new String[]{"Carpeta con los dos XML","Elegir los dos XML por separado","Abrir copia ZIP","GitHub u otra fuente"},(d,w)->{
