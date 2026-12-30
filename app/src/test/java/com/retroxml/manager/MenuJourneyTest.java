@@ -515,4 +515,24 @@ public class MenuJourneyTest {
         assertEquals(java.util.Arrays.asList(label+"\n"+right,"Propio\nlaunch %ROM%"),saved.commandsFor("adam"));
         assertTrue(saved.validate().ok());
     }
+    @Test public void selectedSystemShowsItsXmlAndOnlyItsLinkedEmulators()throws Exception{
+        String rules=SelectionChecks.rule("PCSX2","org.pcsx2/.MainActivity");
+        String systems=SelectionChecks.system("ps2",SelectionChecks.command("PCSX2","PCSX2"));
+        Config config=SelectionChecks.config(rules,systems);
+        java.lang.reflect.Field field=MainActivity.class.getDeclaredField("work");field.setAccessible(true);field.set(a,config);
+        click("Editar");click("Ver mis consolas y sus emuladores");
+        ListView list=widget(a.getWindow().getDecorView(),ListView.class);assertNotNull(list);assertEquals(1,list.getAdapter().getCount());
+        list.performItemClick(list.getAdapter().getView(0,null,list),0,0);idle();
+        has("1. Fragmento XML de esta consola");has("<name>ps2</name>");has("2. Emuladores asociados");has("PCSX2");has("org.pcsx2/.MainActivity");
+        has("3. Opciones para abrir los juegos");has("Editar este fragmento XML");
+        click("Editar este fragmento XML");AlertDialog dialog=ShadowAlertDialog.getLatestAlertDialog();EditText xml=editor(dialog.getWindow().getDecorView());
+        assertNotNull(xml);assertTrue(xml.getText().toString().contains("<name>ps2</name>"));
+        xml.setText(xml.getText().toString().replace("<fullname>ps2</fullname>","<fullname>PlayStation 2</fullname>"));
+        dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();
+        has("PlayStation 2");has("Guardar cambios");
+        Config saved=Storage.readZip(new java.io.FileInputStream(new java.io.File(a.getFilesDir(),"draft.zip")));
+        assertEquals("PlayStation 2",saved.systemMetadata("ps2")[1]);
+        assertEquals(1,saved.emulatorsForSystem("ps2").size());
+    }
+
 }
