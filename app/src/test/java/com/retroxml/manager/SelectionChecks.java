@@ -114,6 +114,25 @@ final class SelectionChecks {
         check(intentional.items.stream().anyMatch(i->i.system.equals("saga")));
         try { reuse.core("Invalid","../invalid.so"); throw new AssertionError(); }
         catch(IOException expected) { check(expected.getMessage().contains(".so")); }
+        Config detail=config(local,system("pico8",first)+system("other",ph));
+        String fragment=detail.systemXmlFragment("pico8");
+        check(fragment.contains("<name>pico8</name>"));
+        check(fragment.contains("Mi lanzador"));
+        check(!fragment.contains("<name>other</name>"));
+        List<String[]> associated=detail.emulatorsForSystem("pico8");
+        check(associated.size()==1 && associated.get(0)[0].equals("LOCAL"));
+        check(associated.get(0)[1].equals("com.local/.Main"));
+        String editedFragment=fragment.replace("<fullname>pico8</fullname>","<fullname>PC Engine</fullname>");
+        Config edited=detail.replaceSystemXmlFragment("pico8",editedFragment);
+        check(edited.systemMetadata("pico8")[1].equals("PC Engine"));
+        check(edited.systemMetadata("other")[1].equals("other"));
+        try {
+            detail.replaceSystemXmlFragment("pico8",fragment.replace("<name>pico8</name>","<name>renamed</name>"));
+            throw new AssertionError();
+        } catch(IOException expected) {
+            check(expected.getMessage().contains("identificador"));
+        }
     }
+
     public static void main(String[] args) throws Exception { run(); }
 }

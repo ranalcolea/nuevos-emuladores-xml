@@ -42,6 +42,25 @@ public class ConfigTest{
     Config renamed=manual.editSystem("testconsole","testconsole2","Otro nombre",""," .rom ","psp","psp");
     check(renamed.commandsFor("testconsole2").size()==2&&renamed.systemMetadata("testconsole2")[1].equals("Otro nombre"),"Editar sistema conserva sus comandos");
     Config removed=renamed.removeSystem("testconsole2");check(removed.validate().systems==195&&removed.validate().commands==748,"Eliminar solo sistema seleccionado");
+    String sourceCommand=c.commandsFor("psp").stream().filter(x->x.contains("%EMULATOR_")).findFirst().orElseThrow(AssertionError::new);
+    String sourceRule=Config.firstRule(sourceCommand.substring(sourceCommand.indexOf('\n')+1));
+    String sourceLabel="External";
+    String sourceText="%EMULATOR_"+sourceRule+"% %ACTION%=android.intent.action.VIEW %DATA%=%ROMSAF%";
+    String foreignRules="<ruleList><emulator name='"+sourceRule+"'><rule type='androidpackage'><entry>com.example.foreign/.Main</entry></rule></emulator></ruleList>";
+    String foreignSystems="<systemList><system><name>psp</name><fullname>PSP externo</fullname><path>%ROMPATH%/psp</path><extension>.iso .cso</extension><command label='"+sourceLabel+"'>"+sourceText.replace("%EMULATOR_"+sourceRule+"%","%EMULATOR_"+sourceRule+"%")+"</command></system></systemList>";
+    Config foreign=new Config(foreignRules,foreignSystems);
+    Config.SystemImport imported=c.importSystemsFrom(foreign,Collections.singleton("psp"));
+    check(imported.systems==1&&imported.rules==1&&imported.config.validate().ok(),"Importa sistema externo y regla asociada");
+    String importedId=imported.renamed.stream().filter(x->x.startsWith("Sistema psp")).map(x->x.substring(x.indexOf(" → ")+3)).findFirst().orElseThrow(AssertionError::new);
+    String importedCmd=imported.config.commandsFor(importedId).get(0);
+    String remapped=Config.firstRule(importedCmd.substring(importedCmd.indexOf('\n')+1));
+    check(!remapped.equals(sourceRule)&&imported.config.emulatorEntries().containsKey(remapped)
+        &&imported.config.emulatorEntries().get(remapped).contains("com.example.foreign/.Main"),
+        "Renombra la regla conflictiva y reescribe el comando importado");
+    check(imported.config.commandsFor("psp").equals(c.commandsFor("psp"))
+        &&imported.config.emulatorEntries().get(sourceRule).equals(c.emulatorEntries().get(sourceRule)),
+        "No sobrescribe sistema ni regla locales");
+    check(foreign.systems.equals(foreignSystems)&&foreign.rules.equals(foreignRules),"No modifica los XML de origen");
     SourceSpec gh=SourceSpec.github("Mi fuente","https://github.com/owner/repo","feature/branch","perfiles/saf");
     check(gh.isGitHub()&&gh.repo.equals("owner/repo")&&gh.ref.equals("feature/branch"),"Conectar repositorio y rama");
     SourceSpec automatic=SourceSpec.github("Rama por defecto","owner/repo","","perfiles/saf");

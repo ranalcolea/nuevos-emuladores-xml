@@ -160,6 +160,67 @@ public final class Config {
         t.setOutputProperty(OutputKeys.ENCODING,"UTF-8");t.setOutputProperty(OutputKeys.INDENT,"no");t.setOutputProperty(OutputKeys.OMIT_XML_DECLARATION,"no");
         StringWriter w=new StringWriter();t.transform(new DOMSource(d),new StreamResult(w));return w.toString();
     }
+    /** Returns the selected system as a standalone XML fragment for inspection and editing. */
+    public String systemXmlFragment(String name)throws Exception{
+        Element system=find(parse(systems).getDocumentElement(),"system",name,false);
+        if(system==null)throw new IOException("Sistema no encontrado");
+        TransformerFactory factory=TransformerFactory.newInstance();
+        Transformer transformer=factory.newTransformer();
+        transformer.setOutputProperty(OutputKeys.ENCODING,"UTF-8");
+        transformer.setOutputProperty(OutputKeys.INDENT,"yes");
+        transformer.setOutputProperty(OutputKeys.OMIT_XML_DECLARATION,"yes");
+        StringWriter writer=new StringWriter();
+        transformer.transform(new DOMSource(system),new StreamResult(writer));
+        return writer.toString();
+    }
+
+    /** Replaces exactly one system from an edited fragment, without changing its identity. */
+    public Config replaceSystemXmlFragment(String originalId,String fragment)throws Exception{
+        Document edited=parse(fragment);
+        Element replacement=edited.getDocumentElement();
+        if(!"system".equals(replacement.getTagName()))throw new IOException("El fragmento debe contener un único elemento <system>.");
+        if(!originalId.equals(value(replacement,"name")))throw new IOException("El identificador del sistema no se puede cambiar desde el editor XML. Usa Editar datos de la consola.");
+        Document target=parse(systems);
+        Element root=target.getDocumentElement();
+        Element current=null;
+        int matches=0;
+        for(Element candidate:children(root,"system"))if(originalId.equals(value(candidate,"name"))){current=candidate;matches++;}
+        if(matches!=1||current==null)throw new IOException("El sistema no es único en el XML original.");
+        Node imported=target.importNode(replacement,true);
+        current.getParentNode().replaceChild(imported,current);
+        Config result=new Config(rules,serialize(target));
+        Report report=result.validate();
+        if(!report.ok())throw new IOException("No se puede aceptar este fragmento XML:\n"+report.detail());
+        return result;
+    }
+
+    /** Emulator rules referenced by the selected system's launch commands. */
+    public List<String[]> emulatorsForSystem(String name)throws Exception{
+        Element system=find(parse(systems).getDocumentElement(),"system",name,false);
+        if(system==null)throw new IOException("Sistema no encontrado");
+        Map<String,List<String>> entries=emulatorEntries();
+        LinkedHashSet<String> ids=new LinkedHashSet<>();
+        Pattern refs=Pattern.compile("%EMULATOR_([A-Za-z0-9_!+.-]{1,80})%");
+        for(Element command:children(system,"command")){
+            Matcher matcher=refs.matcher(command.getTextContent());
+            while(matcher.find())ids.add(matcher.group(1));
+        }
+        List<String[]> result=new ArrayList<>();
+        for(String id:ids){
+            List<String> packages=entries.get(id);
+            result.add(new String[]{id,packages==null||packages.isEmpty()?"Sin actividad Android asociada":String.join("\n",packages)});
+        }
+        return result;
+    }
+
+    /** One-pass, display-ready metadata for the system browser and import picker. */
+    public List<String[]> systemDetails()throws Exception{
+        List<String[]> result=new ArrayList<>();
+        for(Element e:children(parse(systems).getDocumentElement(),"system")){
+            result.add(new String[]{value(e,"name"),value(e,"fullname"),value(e,"path"),value(e,"extension"),value(e,"platform"),value(e,"theme"),Integer.toString(children(e,"command").size())});
+        }
+        return result;
+    }
     public List<String> systemLabels()throws Exception{
         List<String> l=new ArrayList<>();for(Element e:children(parse(systems).getDocumentElement(),"system")){
             String n=value(e,"name");if(!n.isEmpty())l.add(n+" · "+value(e,"fullname"));
@@ -618,6 +679,108 @@ public final class Config {
         Document d=parse(rules);Element root=d.getDocumentElement(),e=find(root,"emulator",id,true);if(e==null)throw new IOException("Regla no encontrada");
         root.removeChild(e);return new Config(serialize(d),systems);
     }
+    /** Result of importing complete systems from a foreign ES-DE pair. */
+    public static final class SystemImport {
+        public final Config config;
+        public final int systems, rules;
+        public final List<String> renamed;
+        SystemImport(Config c,int s,int r,List<String> n){config=c;systems=s;rules=r;renamed=n;}
+        public String summary(){
+            String out="Sistemas añadidos: "+systems+"\nReglas de emulador incorporadas: "+rules;
+            if(!renamed.isEmpty())out+="\nIdentificadores adaptados para evitar conflictos:\n"+String.join("\n",renamed);
+            return out;
+        }
+    }
+    private static String freeId(String base,Set<String> used)throws IOException{
+        String root=base.replaceAll("[^A-Za-z0-9_!+.-]","-");
+        if(root.isEmpty())root="IMPORTADO";
+        if(root.length()>65)root=root.substring(0,65);
+        String candidate=root+"_IMPORTADO";int n=2;
+        while(used.contains(candidate)){
+            String suffix="_"+n++;
+            candidate=root.substring(0,Math.min(root.length(),80-suffix.length()))+suffix;
+        }
+        if(!candidate.matches("[A-Za-z0-9_!+.-]{1,80}"))throw new IOException("No se pudo generar un identificador seguro.");
+        used.add(candidate);return candidate;
+    }
+    private static List<String> ruleEntries(Element emulator){
+        List<String> out=new ArrayList<>();
+        for(Element rule:children(emulator,"rule"))if("androidpackage".equals(rule.getAttribute("type")))
+            for(Element entry:children(rule,"entry"))out.add(normalizeComponent(entry.getTextContent().trim()));
+        return out;
+    }
+    /** Import selected systems and only the emulator rules their commands actually reference.
+     * Conflicting rule IDs are renamed and every imported command reference is rewritten.
+     * Existing systems/rules are never overwritten.
+     */
+    public SystemImport importSystemsFrom(Config foreign,Collection<String> selected)throws Exception{
+        if(!validate().ok())throw new IOException("Repara primero el borrador actual.");
+        if(!foreign.validate().ok())throw new IOException("Los XML de origen no son válidos: "+foreign.validate().detail());
+        if(selected==null||selected.isEmpty())throw new IOException("Selecciona al menos un sistema.");
+        Document localRules=parse(rules),localSystems=parse(systems);
+        Document sourceRules=parse(foreign.rules),sourceSystems=parse(foreign.systems);
+        Element lr=localRules.getDocumentElement(),ls=localSystems.getDocumentElement();
+        Element fr=sourceRules.getDocumentElement(),fs=sourceSystems.getDocumentElement();
+        Set<String> usedRuleIds=new HashSet<>(),usedSystemIds=new HashSet<>();
+        for(Element e:children(lr,"emulator"))usedRuleIds.add(id(e));
+        for(Element e:children(ls,"system"))usedSystemIds.add(value(e,"name"));
+        Map<String,String> remap=new LinkedHashMap<>();
+        Map<String,Element> sourceRuleMap=new LinkedHashMap<>();
+        for(Element e:children(fr,"emulator"))sourceRuleMap.put(id(e),e);
+        List<Element> chosen=new ArrayList<>();
+        for(String key:selected){
+            Element system=find(fs,"system",key,false);
+            if(system==null)throw new IOException("No se encuentra el sistema de origen: "+key);
+            chosen.add(system);
+        }
+        List<String> renamed=new ArrayList<>();int addedRules=0,addedSystems=0;
+        Matcher matcher=REF.matcher("");
+        Set<String> required=new LinkedHashSet<>();
+        for(Element system:chosen)for(Element command:children(system,"command")){
+            Matcher refs=REF.matcher(command.getTextContent());
+            while(refs.find())required.add(refs.group(1));
+        }
+        for(String sourceId:required){
+            Element original=sourceRuleMap.get(sourceId);
+            if(original==null)throw new IOException("El XML de origen no contiene la regla "+sourceId+" requerida por los sistemas seleccionados.");
+            Element existing=find(lr,"emulator",sourceId,true);
+            String target=sourceId;
+            if(existing!=null){
+                if(existing.isEqualNode(original)){
+                    remap.put(sourceId,sourceId);continue;
+                }
+                target=freeId(sourceId,usedRuleIds);
+                renamed.add("Regla "+sourceId+" → "+target);
+            }else usedRuleIds.add(sourceId);
+            Element copy=(Element)localRules.importNode(original,true);
+            copy.setAttribute("name",target);lr.appendChild(copy);remap.put(sourceId,target);addedRules++;
+        }
+        for(Element original:chosen){
+            String old=value(original,"name"),target=old;
+            if(usedSystemIds.contains(target)){
+                target=freeId(old,usedSystemIds);renamed.add("Sistema "+old+" → "+target);
+            }else usedSystemIds.add(target);
+            Element copy=(Element)localSystems.importNode(original,true);
+            set(localSystems,copy,"name",target);
+            String path=value(copy,"path");
+            if(path.equals("%ROMPATH%/"+old))set(localSystems,copy,"path","%ROMPATH%/"+target);
+            for(Element command:children(copy,"command")){
+                String text=command.getTextContent();
+                Matcher refs=REF.matcher(text);StringBuffer rewritten=new StringBuffer();
+                while(refs.find()){
+                    String replacement=remap.get(refs.group(1));
+                    if(replacement==null)throw new IOException("No se pudo resolver la regla "+refs.group(1)+".");
+                    refs.appendReplacement(rewritten,Matcher.quoteReplacement("%EMULATOR_"+replacement+"%"));
+                }
+                refs.appendTail(rewritten);command.setTextContent(rewritten.toString());
+            }
+            ls.appendChild(copy);addedSystems++;
+        }
+        Config result=new Config(serialize(localRules),serialize(localSystems));
+        Report report=result.validate();if(!report.ok())throw new IOException("La importación produciría XML no válido: "+report.detail());
+        return new SystemImport(result,addedSystems,addedRules,renamed);
+    }
+
     public static final class Merge {
         public Config config; public int rules,entries,systems,commands,conflicts,repaired,emptyBlocks;
         public String summary(){return "Añade: "+rules+" reglas, "+entries+" componentes, "+systems+" sistemas, "+commands+" comandos. Conflictos conservados sin reemplazar: "+conflicts+(repaired+emptyBlocks==0?"":"\nCampos rellenados: "+repaired+" · elementos retirados: "+emptyBlocks);}

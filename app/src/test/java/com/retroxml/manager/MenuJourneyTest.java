@@ -18,6 +18,7 @@ public class MenuJourneyTest {
     View find(View v,String t){if(v instanceof TextView && ((TextView)v).getText().toString().equals(t))return v;if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++){View r=find(g.getChildAt(i),t);if(r!=null)return r;}}return null;}
     View find(String t){return find(a.getWindow().getDecorView(),t);}
     void click(String s){View v=find(s);assertNotNull("Control no encontrado: "+s,v);v.performClick();}
+    boolean containsText(View v,String value){if(v instanceof TextView&&((TextView)v).getText().toString().contains(value))return true;if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++)if(containsText(g.getChildAt(i),value))return true;}return false;}
     void idle(){org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();}
     void has(String s){idle();assertNotNull(s,find(s));}
     EditText editor(View v){if(v instanceof EditText)return (EditText)v;if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++){EditText e=editor(g.getChildAt(i));if(e!=null)return e;}}return null;}
@@ -69,7 +70,7 @@ public class MenuJourneyTest {
         click("Añadir a ES-DE");AlertDialog confirmation=ShadowAlertDialog.getLatestAlertDialog();assertTrue(org.robolectric.Shadows.shadowOf(confirmation).getMessage().toString().contains("Sistema: ps2"));
     }
     @Test public void profileCancelDoesNotChangeCatalog(){click("Editar");click("Herramientas");option(2);option(0);ShadowAlertDialog.getLatestAlertDialog().getButton(DialogInterface.BUTTON_NEGATIVE).performClick();idle();has("Editar configuración");}
-    @Test public void newSystemCancelReturnsEditor(){click("Editar");click("Añadir sistema");has("NUEVO SISTEMA");has("Crear sistema manual");has("Crear y detectar emulador");click("Cancelar");has("Editar configuración");}
+    @Test public void newSystemCancelReturnsEditor(){click("Editar");click("Añadir consola");has("Añadir una consola");has("Crear consola");has("Crear consola y buscar la app que abre sus juegos");click("Cancelar");has("Editar configuración");assertNull(find("Añadir una consola"));}
     @Test public void sourceChooserSupportsGenericSources(){sources();AlertDialog d=ShadowAlertDialog.getLatestAlertDialog();assertNotNull(d);d.getListView().performItemClick(d.getListView().getAdapter().getView(1,null,d.getListView()),1,1);idle();has("CONECTAR GITHUB");has("Guardar fuente");a.onBackPressed();ShadowAlertDialog.getLatestAlertDialog().getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();has("Tu configuración ES-DE");}
     @Test public void newRuleCancelReturnsEditor(){click("Editar");click("Reglas de emuladores");option(1);has("NUEVA REGLA");has("Crear regla");click("Cancelar");has("Editar configuración");}
     @Test public void xmlScrollRetainsEditsAndCancel()throws Exception{
@@ -94,11 +95,11 @@ public class MenuJourneyTest {
     @Test public void editOfficialSystemWithLegacyExtensionAndReopenDraft() throws Exception{
         com.retroxml.manager.Config original=new com.retroxml.manager.Config(com.retroxml.manager.Config.read(a.getAssets().open("catalog/es_find_rules.xml")),com.retroxml.manager.Config.read(a.getAssets().open("catalog/es_systems.xml")));
         String[] before=original.systemMetadata("pcfx");
-        click("Editar");click("Sistemas y consolas");
-        AlertDialog chooser=ShadowAlertDialog.getLatestAlertDialog();EditText query=widget(chooser.getWindow().getDecorView(),EditText.class);query.setText("pcfx ·");idle();
-        ListView list=widget(chooser.getWindow().getDecorView(),ListView.class);int selected=-1;for(int j=0;j<list.getAdapter().getCount();j++)if(list.getAdapter().getItem(j).toString().startsWith("pcfx ·"))selected=j;assertTrue(selected>=0);
-        list.performItemClick(list.getAdapter().getView(selected,null,list),selected,selected);idle();option(0);
-        has("EDITAR SISTEMA");editor(a.getWindow().getDecorView()).setText("PC-FX editada");click("Aceptar edición");has("Editar configuración");
+        click("Editar");click("Ver mis consolas y sus emuladores");has("Tus sistemas y consolas");
+        EditText query=widget(a.getWindow().getDecorView(),EditText.class);assertNotNull(query);query.setText("pcfx");idle();
+        ListView list=widget(a.getWindow().getDecorView(),ListView.class);int selected=-1;for(int j=0;j<list.getAdapter().getCount();j++)if(list.getAdapter().getItem(j).toString().equals("pcfx"))selected=j;assertTrue(selected>=0);
+        list.performItemClick(list.getAdapter().getView(selected,null,list),selected,selected);idle();has("1. Fragmento XML de esta consola");click("Editar nombre y datos");
+        has("Editar consola");editor(a.getWindow().getDecorView()).setText("PC-FX editada");click("Guardar datos de la consola");has("Editar configuración");
         com.retroxml.manager.Config reopened=Storage.readZip(new java.io.FileInputStream(new java.io.File(a.getFilesDir(),"draft.zip")));
         assertEquals("PC-FX editada",reopened.systemMetadata("pcfx")[1]);assertEquals(before[3],reopened.systemMetadata("pcfx")[3]);assertEquals(original.commandsFor("pcfx"),reopened.commandsFor("pcfx"));assertEquals(original.rules,reopened.rules);
     }
@@ -160,7 +161,7 @@ public class MenuJourneyTest {
         command.setText(original.replace("%ROMPROVIDER%","%ROMSAF%"));idle();assertTrue(status.getText().toString().contains("no probado"));
         command.setText(original);idle();assertTrue(status.getText().toString().contains("Comando probado localmente"));
     }
-    @Test public void managerOpensSystemChooser(){click("Editar");click("Sistemas y consolas");assertNotNull(ShadowAlertDialog.getLatestAlertDialog());ShadowAlertDialog.getLatestAlertDialog().getButton(DialogInterface.BUTTON_NEGATIVE).performClick();idle();has("Editar configuración");}
+    @Test public void managerOpensSystemChooser(){click("Editar");click("Ver mis consolas y sus emuladores");has("Tus sistemas y consolas");EditText search=widget(a.getWindow().getDecorView(),EditText.class);assertNotNull(search);assertEquals("Buscar consola, nombre o identificador…",search.getHint().toString());a.onBackPressed();has("Editar configuración");}
     void fields(View view,java.util.List<EditText> out){if(view instanceof EditText)out.add((EditText)view);else if(view instanceof ViewGroup){ViewGroup g=(ViewGroup)view;for(int i=0;i<g.getChildCount();i++)fields(g.getChildAt(i),out);}}
     @Test public void githubDefaultBranchCanBeSavedReopenedAndEdited()throws Exception{
         sources();option(1);has("CONECTAR GITHUB");
@@ -406,7 +407,7 @@ public class MenuJourneyTest {
     }
 
     @Test public void directAddSystemFromHome(){
-        click("Añadir sistema");has("NUEVO SISTEMA");has("Crear y detectar emulador");editor(a.getWindow().getDecorView()).setText("Consola de prueba");has("Comando inicial (editable)");
+        click("Añadir sistema");has("Añadir una consola");has("Crear consola y buscar la app que abre sus juegos");editor(a.getWindow().getDecorView()).setText("Consola de prueba");has("Comando inicial (editable)");
         click("Cancelar");ShadowAlertDialog.getLatestAlertDialog().getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();has("Editar configuración");
     }
     @Test public void guidedCommandRepairPersistsOnlyConfirmedProgress()throws Exception{
@@ -476,12 +477,12 @@ public class MenuJourneyTest {
         click("Añadir sistema");java.util.List<EditText> input=new java.util.ArrayList<>();fields(a.getWindow().getDecorView(),input);
         assertEquals(8,input.size());input.get(0).setText("Consola Nueva");input.get(1).setText(".iso .ISO");
         input.get(6).setText("Personal");input.get(7).setText("custom-action %ROM%");
-        click("Crear sistema manual");has("Editar configuración");
+        click("Crear consola");has("Editar configuración");
         com.retroxml.manager.Config saved=Storage.readZip(new java.io.FileInputStream(new java.io.File(a.getFilesDir(),"draft.zip")));
         assertEquals(".iso .ISO",saved.systemMetadata("consola-nueva")[3]);assertEquals(java.util.Collections.singletonList("Personal\ncustom-action %ROM%"),saved.commandsFor("consola-nueva"));
     }
     @Test public void automaticNewSystemOpensDetectorWithSelectedDestination()throws Exception{
-        click("Añadir sistema");editor(a.getWindow().getDecorView()).setText("Consola auto");click("Crear y detectar emulador");has("Emuladores instalados");
+        click("Añadir sistema");editor(a.getWindow().getDecorView()).setText("Consola auto");click("Crear consola y buscar la app que abre sus juegos");has("Emuladores instalados");
         java.lang.reflect.Field field=MainActivity.class.getDeclaredField("preferredSystem");field.setAccessible(true);assertEquals("consola-auto",field.get(a));
         com.retroxml.manager.Config saved=Storage.readZip(new java.io.FileInputStream(new java.io.File(a.getFilesDir(),"draft.zip")));
         assertEquals(java.util.Collections.singletonList("\nPLACEHOLDER %ROM%"),saved.commandsFor("consola-auto"));
@@ -515,4 +516,24 @@ public class MenuJourneyTest {
         assertEquals(java.util.Arrays.asList(label+"\n"+right,"Propio\nlaunch %ROM%"),saved.commandsFor("adam"));
         assertTrue(saved.validate().ok());
     }
+    @Test public void selectedSystemShowsItsXmlAndOnlyItsLinkedEmulators()throws Exception{
+        String rules=SelectionChecks.rule("PCSX2","org.pcsx2/.MainActivity");
+        String systems=SelectionChecks.system("ps2",SelectionChecks.command("PCSX2","PCSX2"));
+        com.retroxml.manager.Config config=SelectionChecks.config(rules,systems);
+        java.lang.reflect.Field field=MainActivity.class.getDeclaredField("work");field.setAccessible(true);field.set(a,config);
+        click("Editar");click("Ver mis consolas y sus emuladores");
+        ListView list=widget(a.getWindow().getDecorView(),ListView.class);assertNotNull(list);assertEquals(1,list.getAdapter().getCount());
+        list.performItemClick(list.getAdapter().getView(0,null,list),0,0);idle();
+        has("1. Fragmento XML de esta consola");assertTrue(containsText(a.getWindow().getDecorView(),"<name>ps2</name>"));has("2. Emuladores asociados");has("PCSX2");has("org.pcsx2/.MainActivity");
+        has("3. Opciones para abrir los juegos");has("Editar este fragmento XML");
+        click("Editar este fragmento XML");AlertDialog dialog=ShadowAlertDialog.getLatestAlertDialog();EditText xml=editor(dialog.getWindow().getDecorView());
+        assertNotNull(xml);assertTrue(xml.getText().toString().contains("<name>ps2</name>"));
+        xml.setText(xml.getText().toString().replace("<fullname>ps2</fullname>","<fullname>PlayStation 2</fullname>"));
+        dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();
+        has("PlayStation 2");has("3. Guardar cambios");
+        com.retroxml.manager.Config saved=Storage.readZip(new java.io.FileInputStream(new java.io.File(a.getFilesDir(),"draft.zip")));
+        assertEquals("PlayStation 2",saved.systemMetadata("ps2")[1]);
+        assertEquals(1,saved.emulatorsForSystem("ps2").size());
+    }
+
 }
