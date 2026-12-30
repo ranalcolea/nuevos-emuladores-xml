@@ -208,7 +208,7 @@ public final class Config {
         List<String[]> result=new ArrayList<>();
         for(String id:ids){
             List<String> packages=entries.get(id);
-            result.add(new String[]{id,packages==null||packages.isEmpty()?"Sin actividad Android asociada":String.join("\\n",packages)});
+            result.add(new String[]{id,packages==null||packages.isEmpty()?"Sin actividad Android asociada":String.join("\n",packages)});
         }
         return result;
     }
