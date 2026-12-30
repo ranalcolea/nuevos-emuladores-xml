@@ -131,7 +131,7 @@ public class MainActivity extends Activity {
     }
     private void navigate(String page){if(page.equals(currentPage))return;if(page.equals("Detectar")&&!currentPage.equals("Asistente"))preferredSystem="";if(editGuard.getAsBoolean())confirm("Salir sin aceptar","Los cambios de este formulario no se guardarán.",()->render(page));else render(page);}
     @Override public void onBackPressed(){
-        switch(currentPage){case "Inicio":super.onBackPressed();break;case "Asistente":navigate("Detectar");break;case "Fuentes":navigate("Inicio");break;case "Comparar":case "Sistemas":navigate("Editar");break;case "DetalleSistema":navigate("Sistemas");break;case "Editar XML":case "Regla":case "Comando":case "Sistema":navigate("Editar");break;default:navigate("Inicio");break;}
+        switch(currentPage){case "Inicio":super.onBackPressed();break;case "Asistente":navigate("Detectar");break;case "Fuentes":navigate("Inicio");break;case "Comparar":case "Sistemas":navigate("Editar");break;case "DetalleSistema":manageSystems();break;case "Editar XML":case "Regla":case "Comando":case "Sistema":navigate("Editar");break;default:navigate("Inicio");break;}
     }
     private void saveControls(LinearLayout panel,Config.Report report){
         String status;
