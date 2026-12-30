@@ -1491,18 +1491,29 @@ public class MainActivity extends Activity {
             else{saveLocal("draft.zip",copy);work=copy;activeSource="Copia recuperada · pendiente de reparar";render("Editar");msg("Corrige los XML antes de guardar en ES-DE.");}
         }catch(Exception e){error(e);}
     }
+    static boolean sameGrantedDocumentUri(Uri granted,Uri requested){
+        if(granted==null||requested==null)return false;
+        if(granted.equals(requested))return true;
+        try{return Storage.sameDocument(granted,requested);}catch(RuntimeException ignored){return false;}
+    }
+    static int persistableModeFlags(int resultFlags){
+        return resultFlags&(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+    }
     private boolean hasPersistedWritePermission(Uri uri){
         if(uri==null)return false;
         for(android.content.UriPermission permission:getContentResolver().getPersistedUriPermissions())
-            if(permission.getUri().equals(uri)&&permission.isReadPermission()&&permission.isWritePermission())return true;
+            if(sameGrantedDocumentUri(permission.getUri(),uri)&&permission.isReadPermission()&&permission.isWritePermission())return true;
         return false;
     }
     private boolean hasSelectedOriginals(){return selectedRulesUri!=null&&selectedSystemsUri!=null;}
     private boolean selectedOriginalsWritable(){return hasPersistedWritePermission(selectedRulesUri)&&hasPersistedWritePermission(selectedSystemsUri);}
     private void persistDocumentGrant(Uri uri,Intent data){
-        int flags=data.getFlags()&(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-        if((data.getFlags()&Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)!=0&&flags!=0)
-            try{getContentResolver().takePersistableUriPermission(uri,flags);}catch(RuntimeException ignored){/* Read-only or non-persistable providers remain a local-draft fallback. */}
+        // ACTION_OPEN_DOCUMENT may return the granted READ/WRITE bits without echoing
+        // FLAG_GRANT_PERSISTABLE_URI_PERMISSION. The resolver is the authority on whether
+        // the grant can actually be persisted, so attempt it and handle providers that refuse.
+        int flags=persistableModeFlags(data.getFlags());
+        if(flags!=0)try{getContentResolver().takePersistableUriPermission(uri,flags);}
+        catch(RuntimeException ignored){/* Non-persistable providers remain a local-draft fallback. */}
     }
     private String selectedDocumentName(Uri uri,String fallback){
         try(Cursor cursor=getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){
@@ -1535,7 +1546,7 @@ public class MainActivity extends Activity {
     }
     private void saveToSelectedDocuments(){
         if(storage.pending()){recover();return;}
-        if(!selectedOriginalsWritable()){msg("Android ha retirado el permiso de escritura. Vuelve a seleccionar los dos XML o elige su carpeta ES-DE.");return;}
+        if(!selectedOriginalsWritable()){msg("El proveedor de archivos no concedió acceso permanente de escritura a los dos XML. Vuelve a seleccionarlos o elige su carpeta ES-DE; el borrador local se conserva.");return;}
         if(base==null){msg("Vuelve a abrir los dos XML originales antes de guardar.");return;}
         if(!work.validate().ok()){render("Editar");validationMenu();return;}
         Uri rules=selectedRulesUri,systems=selectedSystemsUri;Config from=base,to=work;String destination=folderLabel;
@@ -1564,7 +1575,13 @@ public class MainActivity extends Activity {
     private void recover(){
         try{boolean direct=storage.pendingIsDirect();Uri pending=storage.pendingTarget();String destination=direct?"los dos XML seleccionados":Storage.folderDescription(pending);String warning=storage.pendingIsLegacy()?"\nRegistro de una versión anterior: se hará una copia de los XML actuales antes de restaurar los dos archivos.":"\nSe comprobará si la escritura terminó o se recuperarán los archivos que se modificaron. No se forzarán cambios externos inesperados.";confirm("Recuperar operación anterior","Destino: "+destination+warning,()->async("Recuperando",storage::recover,result->{if(direct)refreshSelectedOriginals();else loadFolder(result);}));}catch(Exception e){error(e);}
     }
-    private void pick(int code,String type){Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType(type).addCategory(Intent.CATEGORY_OPENABLE);if(code==IMPORT_RULES||code==IMPORT_SYSTEMS)i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);else i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);startActivityForResult(i,code);}
+    static Intent documentPickerIntent(int code,String type){
+        Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType(type).addCategory(Intent.CATEGORY_OPENABLE);
+        if(code==IMPORT_RULES||code==IMPORT_SYSTEMS)i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        else i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        return i;
+    }
+    private void pick(int code,String type){startActivityForResult(documentPickerIntent(code,type),code);}
     private void exportConfig(Config c){async("Preparando ZIP",()->storage.snapshot(c),this::exportBackup);}
     private void exportBackup(File f){
         try{
@@ -1621,7 +1638,7 @@ public class MainActivity extends Activity {
     private void download(SourceSpec spec,String token){async("Descargando configuración",()->spec.download(token),this::offerImport);}
     private void offerPersonalImport(Config c,Uri rules,Uri systems,boolean writable)throws Exception{
         if(!c.validate().ok()){offerImport(c);return;}
-        new AlertDialog.Builder(this).setTitle("Abrir mis XML").setMessage(c.validate().summary()+"\nSe conservará una copia del borrador anterior. Los originales no cambiarán hasta que confirmes Guardar cambios.")
+        new AlertDialog.Builder(this).setTitle("Abrir mis XML").setMessage(c.validate().summary()+"\nSe conservará una copia del borrador anterior. Los originales no cambiarán hasta que confirmes Guardar cambios."+ (writable?"\n\nLa app ha obtenido permiso persistente de escritura para ambos archivos.":"\n\nAviso: Android no ha concedido escritura persistente a ambos archivos. Se abrirán como borrador local; para escribir en ES-DE tendrás que seleccionar su carpeta."))
             .setPositiveButton("Abrir mis XML",(d,w)->{try{
                 storage.snapshot(work);
                 if(rules!=null&&systems!=null&&writable){
