@@ -1683,7 +1683,7 @@ public class MainActivity extends Activity {
                 choosingSystems=true;
                 new AlertDialog.Builder(this).setTitle("2 de 2 · es_systems.xml").setMessage("Ahora selecciona el archivo de sistemas.")
                     .setPositiveButton("Elegir sistemas",(d,w)->pick(IMPORT_SYSTEMS,"*/*"))
-                    .setNegativeButton("Cancelar",(d,w)->{choosingSystems=false;pendingRules().delete();}).setOnCancelListener(d->{choosingSystems=false;pendingRules().delete();}).show();
+                    .setNegativeButton("Cancelar",(d,w)->{choosingSystems=false;clearPendingPersonalRules();}).setOnCancelListener(d->{choosingSystems=false;clearPendingPersonalRules();}).show();
             });}
             else if(request==IMPORT_SYSTEMS){
                 if(!choosingSystems||!pendingRules().isFile())throw new IOException("Vuelve a elegir los dos XML.");
