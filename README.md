@@ -1,11 +1,11 @@
-# RetroXML · ES-DE (edición genérica 1.20)
+# RetroXML · ES-DE (edición genérica 1.22)
 
 Gestor independiente para configuraciones Android de ES-DE. Interfaz retro, sin personalizaciones ni cuentas preconfiguradas.
 Android 8 o posterior · Paquete `com.retroxml.manager.generic`.
 
 [Compilaciones y pruebas en GitHub Actions](https://github.com/ranalcolea/nuevos-emuladores-xml/actions/workflows/retroxml-120.yml). En una ejecución correcta de `main`, descarga el artefacto `RetroXML-1.20-debug` y extrae la APK. Se incluye su SHA-256. La firma de depuración de Actions puede diferir de la que tengas instalada. Exporta una copia de tu configuración antes de cambiar de instalación.
 
-## Añadir sin escribir XML en 1.20
+## Añadir sin escribir XML en 1.22
 
 En **Inicio → Añadir emuladores y núcleos**, elige una fuente o reutiliza un comando del borrador. Puedes seleccionar varios sistemas y revisar el comando antes de confirmar. El detector también permite elegir varios destinos. Para un núcleo nuevo indica su nombre y el archivo .so instalado. Comprueba las rutas específicas del sistema de origen y la compatibilidad de cada destino. La app no instala emuladores ni núcleos.
 
@@ -16,6 +16,8 @@ Las comparaciones oficiales respetan los juegos de PC numerados que ya tienen ca
 En **Editar → Elegir novedades de GitLab** se compara la última revisión de la carpeta Android con el borrador. **Historial oficial de Android** permite avanzar por páginas de 20 revisiones, elegir una fecha y examinar las incorporaciones frente al primer padre. Una opción histórica puede haber sido retirada. Si falta la pareja de XML anterior, la comparación usa la revisión completa y lo indica. Sin conexión puedes comparar con el catálogo incluido.
 
 Pulsa **Añadir** u **Omitir** en cada propuesta. Puedes volver atrás o cambiar las marcas desde **Ver lista**. La selección solo dura durante la revisión. Al confirmar **Al borrador** se guarda una copia previa y se incluyen las reglas necesarias. Revisa los cambios antes de guardar en ES-DE. Las variantes con etiqueta ocupada y los comandos personalizados se conservan. El perfil SAF se usa para los nuevos comandos oficiales de RetroArch cuando todos los argumentos de RetroArch reconocidos en el borrador son SAF. En perfiles mixtos se usa Normal para las nuevas plantillas.
+
+En **Abrir otra configuración → GitHub u otra fuente**, toca cada consola encontrada para abrir su ficha: consulta y copia el XML de sistema, las reglas de emulador y cada opción de apertura por separado. Puedes añadir la consola completa, incorporar una regla individual o añadir un comando a un sistema local existente. Si una regla externa comparte identificador con otra distinta, se crea un identificador nuevo y se actualizan las referencias del comando. La inspección inicial no modifica el borrador. Cada incorporación se confirma y genera una copia previa del borrador; los XML originales no se modifican.
 
 En **Añadir sistema** puedes importar un sistema completo del catálogo incluido o copiar uno de los tuyos. La copia conserva los comandos y genera una ruta a partir del identificador nuevo. Revisa las referencias a carpetas originales. No se mueven ROMs.
 

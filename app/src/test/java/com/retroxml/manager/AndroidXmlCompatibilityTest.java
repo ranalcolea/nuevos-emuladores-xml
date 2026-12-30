@@ -26,6 +26,10 @@ public class AndroidXmlCompatibilityTest {
         String out=Config.serialize(d);
         Document re=b.parse(new InputSource(new StringReader(out)));
         assertTrue(re.getDocumentElement().getTextContent()!=null);
-        assertEquals("prueba & ñ",((Element)re.getDocumentElement().getLastChild()).getAttribute("name"));
+        Element last=null;
+        for(Node node=re.getDocumentElement().getLastChild();node!=null;node=node.getPreviousSibling())
+            if(node instanceof Element){last=(Element)node;break;}
+        assertNotNull(last);
+        assertEquals("prueba & ñ",last.getAttribute("name"));
     }
 }
