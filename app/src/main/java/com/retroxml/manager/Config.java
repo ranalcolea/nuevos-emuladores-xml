@@ -233,12 +233,6 @@ public final class Config {
         if(localSystem==null)throw new IOException("Primero añade la consola completa: no existe ese sistema en tu configuración.");
         Element incoming=sourceCommands.get(commandIndex);
         String label=incoming.getAttribute("label"),commandText=incoming.getTextContent();
-        for(Element existing:children(localSystem,"command")){
-            if(existing.getAttribute("label").equals(label)){
-                if(existing.getTextContent().equals(commandText))return this;
-                throw new IOException("Ya existe una opción de apertura con la etiqueta «"+label+"». No se ha sustituido.");
-            }
-        }
         Element localRuleRoot=localRules.getDocumentElement();
         Set<String> used=new HashSet<>();for(Element e:children(localRuleRoot,"emulator"))used.add(id(e));
         Map<String,String> remap=new LinkedHashMap<>();
@@ -260,6 +254,12 @@ public final class Config {
         StringBuffer rewritten=new StringBuffer();matcher=REF.matcher(commandText);
         while(matcher.find())matcher.appendReplacement(rewritten,Matcher.quoteReplacement("%EMULATOR_"+remap.get(matcher.group(1))+"%"));
         matcher.appendTail(rewritten);
+        for(Element existing:children(localSystem,"command")){
+            if(existing.getAttribute("label").equals(label)){
+                if(existing.getTextContent().equals(rewritten.toString()))return this;
+                throw new IOException("Ya existe una opción de apertura con la etiqueta «"+label+"». No se ha sustituido.");
+            }
+        }
         Element copy=(Element)localSystems.importNode(incoming,true);copy.setTextContent(rewritten.toString());
         List<Element> localCommands=children(localSystem,"command");
         if(localCommands.size()==1&&localCommands.get(0).getTextContent().trim().startsWith("PLACEHOLDER "))
