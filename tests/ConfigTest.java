@@ -15,6 +15,9 @@ public class ConfigTest{
     check(s.validate().commands==r.commands,"Sin comandos eliminados");
     Config d=c.add("TEST-EMU","com.example.emu/com.example.emu.GameActivity","psp","Test Emu","%EMULATOR_TEST-EMU% %ACTION%=android.intent.action.VIEW %DATA%=%ROMSAF%");
     check(d.validate().emulators==107&&d.validate().commands==749,"Añadir regla y comando");
+    check(d.systems.contains("</system>\n\n    <system>"),"XML conserva cada sistema separado por una línea en blanco");
+    check(d.systems.contains("    <system>\n        <name>"),"XML conserva indentación legible de cuatro espacios");
+    check(d.rules.contains("</emulator>\n\n    <emulator"),"Reglas de emulador separadas por líneas en blanco");
     check(d.systemLabels().equals(c.systemLabels()),"Sistemas y nombres conservados");
     check(d.emulatorEntries().get("TEST-EMU").size()==1,"Componente único");
     Config dup=d.add("TEST-EMU","com.example.emu/com.example.emu.GameActivity","psp","Test Emu","%EMULATOR_TEST-EMU% %ACTION%=android.intent.action.VIEW %DATA%=%ROMSAF%");
@@ -61,6 +64,29 @@ public class ConfigTest{
         &&imported.config.emulatorEntries().get(sourceRule).equals(c.emulatorEntries().get(sourceRule)),
         "No sobrescribe sistema ni regla locales");
     check(foreign.systems.equals(foreignSystems)&&foreign.rules.equals(foreignRules),"No modifica los XML de origen");
+    Config localParts=c.createSystem("external-console","Consola local",""," .rom ","arcade","arcade","","PLACEHOLDER %ROM%");
+    localParts=localParts.createRule("EXT_RULE",Collections.singletonList("com.local.emu/.Main"));
+    String partRules="<ruleList><emulator name='EXT_RULE'><rule type='androidpackage'><entry>com.remote.emu/.Main</entry></rule></emulator><emulator name='SECOND_RULE'><rule type='androidpackage'><entry>com.remote.two/.Main</entry></rule></emulator></ruleList>";
+    String partSystems="<systemList><system><name>external-console</name><fullname>Consola externa</fullname><path>%ROMPATH%/external-console</path><extension>.rom</extension><platform>arcade</platform><command label='Abrir remoto'>%EMULATOR_EXT_RULE% %ACTION%=android.intent.action.VIEW %DATA%=%ROM%</command><command label='Abrir alternativo'>%EMULATOR_SECOND_RULE% %ACTION%=android.intent.action.VIEW %DATA%=%ROM%</command></system></systemList>";
+    Config partSource=new Config(partRules,partSystems);
+    check(partSource.emulatorXmlFragment("EXT_RULE").contains("<emulator")&&partSource.commandXmlFragment("external-console",0).contains("Abrir remoto"),"Extrae fragmentos XML de regla y comando");
+    check(partSource.systemCommandDetails("external-console").size()==2,"Lista todas las opciones de apertura en orden");
+    Config ruleOnly=localParts.importExternalRuleFrom(partSource,"SECOND_RULE");
+    check(ruleOnly.validate().ok()&&ruleOnly.emulatorEntries().containsKey("SECOND_RULE"),"Incorpora una regla externa individual");
+    Config ruleConflict=localParts.importExternalRuleFrom(partSource,"EXT_RULE");
+    String remappedRule=ruleConflict.emulatorEntries().keySet().stream().filter(x->x.startsWith("EXT_RULE_")).findFirst().orElseThrow(AssertionError::new);
+    check(ruleConflict.emulatorEntries().get("EXT_RULE").contains("com.local.emu/.Main")&&ruleConflict.emulatorEntries().get(remappedRule).contains("com.remote.emu/.Main"),"Regla individual conflictiva conserva la local y crea otro ID");
+    Config commandAdded=localParts.importExternalCommandFrom(partSource,"external-console",0);
+    String importedLaunch=commandAdded.commandsFor("external-console").stream().filter(x->x.contains("Abrir remoto")).findFirst().orElseThrow(AssertionError::new);
+    String importedLaunchId=Config.firstRule(importedLaunch.substring(importedLaunch.indexOf('\n')+1));
+    check(commandAdded.validate().ok()&&!importedLaunchId.equals("EXT_RULE")&&commandAdded.emulatorEntries().get(importedLaunchId).contains("com.remote.emu/.Main"),"Añade comando individual y remapea regla en conflicto");
+    check(localParts.commandsFor("external-console").stream().noneMatch(x->x.contains("Abrir remoto"))&&localParts.emulatorEntries().get("EXT_RULE").contains("com.local.emu/.Main"),"Importación selectiva no muta configuración local original");
+    Config repeatedCommand=commandAdded.importExternalCommandFrom(partSource,"external-console",0);
+    check(repeatedCommand.systems.equals(commandAdded.systems)&&repeatedCommand.rules.equals(commandAdded.rules),"La misma opción ya importada no se duplica");
+    Config conflictSource=new Config(partRules,partSystems.replace("%ACTION%=android.intent.action.VIEW","%ACTION%=android.intent.action.MAIN"));
+    boolean labelConflict=false;try{commandAdded.importExternalCommandFrom(conflictSource,"external-console",0);}catch(java.io.IOException e){labelConflict=true;}
+    check(labelConflict,"No reemplaza una opción local con la misma etiqueta y otro comando");
+    check(partSource.rules.equals(partRules)&&partSource.systems.equals(partSystems),"Los XML de origen permanecen intactos");
     SourceSpec gh=SourceSpec.github("Mi fuente","https://github.com/owner/repo","feature/branch","perfiles/saf");
     check(gh.isGitHub()&&gh.repo.equals("owner/repo")&&gh.ref.equals("feature/branch"),"Conectar repositorio y rama");
     SourceSpec automatic=SourceSpec.github("Rama por defecto","owner/repo","","perfiles/saf");
