@@ -11,13 +11,13 @@ public class ConfigTest{
     check(r.emulators==106&&r.systems==195&&r.commands==748,"Conserva 106 reglas / 195 sistemas / 748 comandos");
     check(r.retroNormal==432&&r.retroSaf==0,"Perfil oficial normal");
     Config s=c.profile(true);check(s.validate().retroNormal==0&&s.validate().retroSaf==432,"Conversión 432 comandos");
-    check(d.systems.contains("</system>\\n\\n    <system>"),"XML conserva cada sistema separado por una línea en blanco");
-    check(d.systems.contains("    <system>\\n        <name>"),"XML conserva indentación legible de cuatro espacios");
-    check(d.rules.contains("</emulator>\\n\\n    <emulator"),"Reglas de emulador separadas por líneas en blanco");
     check(c.rules.equals(s.rules),"Reglas idénticas en SAF");
     check(s.validate().commands==r.commands,"Sin comandos eliminados");
     Config d=c.add("TEST-EMU","com.example.emu/com.example.emu.GameActivity","psp","Test Emu","%EMULATOR_TEST-EMU% %ACTION%=android.intent.action.VIEW %DATA%=%ROMSAF%");
     check(d.validate().emulators==107&&d.validate().commands==749,"Añadir regla y comando");
+    check(d.systems.contains("</system>\\n\\n    <system>"),"XML conserva cada sistema separado por una línea en blanco");
+    check(d.systems.contains("    <system>\\n        <name>"),"XML conserva indentación legible de cuatro espacios");
+    check(d.rules.contains("</emulator>\\n\\n    <emulator"),"Reglas de emulador separadas por líneas en blanco");
     check(d.systemLabels().equals(c.systemLabels()),"Sistemas y nombres conservados");
     check(d.emulatorEntries().get("TEST-EMU").size()==1,"Componente único");
     Config dup=d.add("TEST-EMU","com.example.emu/com.example.emu.GameActivity","psp","Test Emu","%EMULATOR_TEST-EMU% %ACTION%=android.intent.action.VIEW %DATA%=%ROMSAF%");
