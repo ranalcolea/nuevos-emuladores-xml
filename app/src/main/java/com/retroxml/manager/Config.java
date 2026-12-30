@@ -161,9 +161,12 @@ public final class Config {
      * Never emit the DOM transformer's compact, single-line "letter" format.
      */
     private static void removeFormattingWhitespace(Node parent){
+        boolean hasElementChild=false;
+        for(Node child=parent.getFirstChild();child!=null;child=child.getNextSibling())
+            if(child.getNodeType()==Node.ELEMENT_NODE){hasElementChild=true;break;}
         for(Node child=parent.getFirstChild();child!=null;){
             Node next=child.getNextSibling();
-            if(child.getNodeType()==Node.TEXT_NODE&&child.getNodeValue().trim().isEmpty())
+            if(hasElementChild&&child.getNodeType()==Node.TEXT_NODE&&child.getNodeValue().trim().isEmpty())
                 parent.removeChild(child);
             else if(child.getNodeType()==Node.ELEMENT_NODE)
                 removeFormattingWhitespace(child);
