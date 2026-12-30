@@ -160,6 +160,59 @@ public final class Config {
         t.setOutputProperty(OutputKeys.ENCODING,"UTF-8");t.setOutputProperty(OutputKeys.INDENT,"no");t.setOutputProperty(OutputKeys.OMIT_XML_DECLARATION,"no");
         StringWriter w=new StringWriter();t.transform(new DOMSource(d),new StreamResult(w));return w.toString();
     }
+    /** Returns the selected system as a standalone XML fragment for inspection and editing. */
+    public String systemXmlFragment(String name)throws Exception{
+        Element system=find(parse(systems).getDocumentElement(),"system",name,false);
+        if(system==null)throw new IOException("Sistema no encontrado");
+        TransformerFactory factory=TransformerFactory.newInstance();
+        Transformer transformer=factory.newTransformer();
+        transformer.setOutputProperty(OutputKeys.ENCODING,"UTF-8");
+        transformer.setOutputProperty(OutputKeys.INDENT,"yes");
+        transformer.setOutputProperty(OutputKeys.OMIT_XML_DECLARATION,"yes");
+        StringWriter writer=new StringWriter();
+        transformer.transform(new DOMSource(system),new StreamResult(writer));
+        return writer.toString();
+    }
+
+    /** Replaces exactly one system from an edited fragment, without changing its identity. */
+    public Config replaceSystemXmlFragment(String originalId,String fragment)throws Exception{
+        Document edited=parse(fragment);
+        Element replacement=edited.getDocumentElement();
+        if(!"system".equals(replacement.getTagName()))throw new IOException("El fragmento debe contener un único elemento <system>.");
+        if(!originalId.equals(value(replacement,"name")))throw new IOException("El identificador del sistema no se puede cambiar desde el editor XML. Usa Editar datos de la consola.");
+        Document target=parse(systems);
+        Element root=target.getDocumentElement();
+        Element current=null;
+        int matches=0;
+        for(Element candidate:children(root,"system"))if(originalId.equals(value(candidate,"name"))){current=candidate;matches++;}
+        if(matches!=1||current==null)throw new IOException("El sistema no es único en el XML original.");
+        Node imported=target.importNode(replacement,true);
+        current.getParentNode().replaceChild(imported,current);
+        Config result=new Config(rules,serialize(target));
+        Report report=result.validate();
+        if(!report.ok())throw new IOException("No se puede aceptar este fragmento XML:\n"+report.detail());
+        return result;
+    }
+
+    /** Emulator rules referenced by the selected system's launch commands. */
+    public List<String[]> emulatorsForSystem(String name)throws Exception{
+        Element system=find(parse(systems).getDocumentElement(),"system",name,false);
+        if(system==null)throw new IOException("Sistema no encontrado");
+        Map<String,List<String>> entries=emulatorEntries();
+        LinkedHashSet<String> ids=new LinkedHashSet<>();
+        Pattern refs=Pattern.compile("%EMULATOR_([A-Za-z0-9_!+.-]{1,80})%");
+        for(Element command:children(system,"command")){
+            Matcher matcher=refs.matcher(command.getTextContent());
+            while(matcher.find())ids.add(matcher.group(1));
+        }
+        List<String[]> result=new ArrayList<>();
+        for(String id:ids){
+            List<String> packages=entries.get(id);
+            result.add(new String[]{id,packages==null||packages.isEmpty()?"Sin actividad Android asociada":String.join("\\n",packages)});
+        }
+        return result;
+    }
+
     /** One-pass, display-ready metadata for the system browser and import picker. */
     public List<String[]> systemDetails()throws Exception{
         List<String[]> result=new ArrayList<>();
