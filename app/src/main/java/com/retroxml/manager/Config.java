@@ -183,7 +183,7 @@ public final class Config {
         String root=d.getDocumentElement().getTagName();
         if("systemList".equals(root))xml=xml.replaceAll("(?m)(</system>)[ \\t]*\\n([ \\t]*<system>)","$1\n\n$2");
         else if("ruleList".equals(root))xml=xml.replaceAll("(?m)(</emulator>)[ \\t]*\\n([ \\t]*<emulator\\b)","$1\n\n$2");
-        return xml.endsWith("\n")?xml:xml+"\n";
+        return xml;
     }
     /** Returns the selected system as a standalone XML fragment for inspection and editing. */
     public String systemXmlFragment(String name)throws Exception{
