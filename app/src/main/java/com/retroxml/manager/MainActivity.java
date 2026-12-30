@@ -212,12 +212,11 @@ public class MainActivity extends Activity {
             }
             entries.add("— OPCIONES DE APERTURA —");
             actions.add(()->{});
-            List<String> commands=source.commandRows(systemId);
-            // commandRows is display-only; use the actual ordered XML command list for actions.
+            List<String[]> commands=source.systemCommandDetails(systemId);
             for(int i=0;i<commands.size();i++){
                 final int index=i;
-                String row=commands.get(i);int newline=row.indexOf('\n');
-                String summary=newline<0?row:row.substring(0,newline);
+                String label=commands.get(i)[0].trim();
+                String summary=label.isEmpty()?"Sin etiqueta":label;
                 entries.add("Opción "+(i+1)+" · "+summary);
                 actions.add(()->showExternalCommand(source,systemId,index));
             }
