@@ -1,4 +1,4 @@
-name: RetroXML 1.22
+name: RetroXML 1.23
 'on':
   push:
     branches: ['main', 'feature/importar-sistemas-xml-completo', 'feature/retroxml-1.22-importacion-selectiva']
@@ -53,13 +53,13 @@ jobs:
           set -euo pipefail
           tools="$ANDROID_HOME/build-tools/36.0.0"
           mkdir -p dist
-          apk=dist/RetroXML-Generico-1.22-debug.apk
+          apk=dist/RetroXML-Generico-1.23-debug.apk
           cp app/build/outputs/apk/debug/app-debug.apk "$apk"
           "$tools/apksigner" verify --verbose --print-certs "$apk"
           "$tools/aapt" dump badging "$apk" > dist/badging.txt
-          grep -F "package: name='com.retroxml.manager.generic' versionCode='23' versionName='1.22'" dist/badging.txt
+          grep -F "package: name='com.retroxml.manager.generic' versionCode='24' versionName='1.23'" dist/badging.txt
           (cd dist && sha256sum *.apk | tee SHA256SUMS.txt)
-      - name: Comprobar las regresiones de 1.19, 1.20 y 1.21 y resumir todas las pruebas
+      - name: Comprobar las regresiones de 1.19 a 1.22 y resumir todas las pruebas
         if: ${{ !cancelled() && hashFiles('app/build/test-results/testDebugUnitTest/TEST-*.xml') != '' }}
         run: |
           python3 - <<'PY'
@@ -71,7 +71,12 @@ jobs:
                       'choicesPreserveCustomizations', 'historyPinsBothFilesAndLaterPages',
                       'guidedCommandRepairPersistsOnlyConfirmedProgress',
                       'guidedRepairOpensComplexCommandAsXml',
-                      'officialPreviewListsTheOnlyRemovalWithoutApplyingIt'}
+                      'officialPreviewListsTheOnlyRemovalWithoutApplyingIt',
+                      'selectedOriginalDocumentsCanBeSavedDirectlyWithVerifiedBackup',
+                      'selectedOriginalConflictDoesNotWriteEitherFile',
+                      'selectedOriginalPartialWriteRollsBackOnlyTheAttemptedFile',
+                      'selectedOriginalsJournalCanRecoverAfterInterruptedWrite',
+                      'twoSeparateXmlFilesOpenAsExactDraftWithoutWritingOriginals'}
           passed = set()
           results = []
           for path in sorted(glob.glob('app/build/test-results/testDebugUnitTest/TEST-*.xml')):
@@ -100,14 +105,14 @@ jobs:
         if: ${{ !cancelled() && hashFiles('dist/SHA256SUMS.txt') != '' }}
         uses: actions/upload-artifact@v7
         with:
-          name: RetroXML-1.22-debug
+          name: RetroXML-1.23-debug
           path: dist/
           if-no-files-found: error
       - name: Guardar informes de Robolectric
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
-          name: Robolectric-1.22
+          name: Robolectric-1.23
           path: |
             app/build/reports/tests/testDebugUnitTest/
             app/build/test-results/testDebugUnitTest/TEST-*.xml
