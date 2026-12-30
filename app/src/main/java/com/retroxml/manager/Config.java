@@ -179,7 +179,7 @@ public final class Config {
         try{t.setOutputProperty("{http://xml.apache.org/xslt}indent-amount","4");}catch(IllegalArgumentException ignored){}
         StringWriter w=new StringWriter();t.transform(new DOMSource(d),new StreamResult(w));
         String xml=w.toString().replace("\r\n","\n").replace('\r','\n');
-        xml=xml.replaceFirst("^<\\?xml[^?]*\\?>","<?xml version=\\\"1.0\\\"?>");
+        xml=xml.replaceFirst("^<\\?xml[^?]*\\?>","<?xml version=\"1.0\"?>");
         String root=d.getDocumentElement().getTagName();
         if("systemList".equals(root))xml=xml.replaceAll("(?m)(</system>)[ \\t]*\\n([ \\t]*<system>)","$1\\n\\n$2");
         else if("ruleList".equals(root))xml=xml.replaceAll("(?m)(</emulator>)[ \\t]*\\n([ \\t]*<emulator\\b)","$1\\n\\n$2");
