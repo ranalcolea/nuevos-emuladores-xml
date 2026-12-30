@@ -10,11 +10,10 @@ public class ConfigTest{
     Config.Report r=c.validate();check(r.ok(),"XML reales validados: "+r.errors);
     check(r.emulators==106&&r.systems==195&&r.commands==748,"Conserva 106 reglas / 195 sistemas / 748 comandos");
     check(r.retroNormal==432&&r.retroSaf==0,"Perfil oficial normal");
+    Config s=c.profile(true);check(s.validate().retroNormal==0&&s.validate().retroSaf==432,"Conversión 432 comandos");
     check(s.systems.contains("</system>\\n\\n    <system>"),"XML conserva cada sistema separado por una línea en blanco");
     check(s.systems.contains("    <system>\\n        <name>"),"XML conserva indentación legible de cuatro espacios");
     check(s.rules.contains("</emulator>\\n\\n    <emulator"),"Reglas de emulador separadas por líneas en blanco");
-
-    Config s=c.profile(true);check(s.validate().retroNormal==0&&s.validate().retroSaf==432,"Conversión 432 comandos");
     check(c.rules.equals(s.rules),"Reglas idénticas en SAF");
     check(s.validate().commands==r.commands,"Sin comandos eliminados");
     Config d=c.add("TEST-EMU","com.example.emu/com.example.emu.GameActivity","psp","Test Emu","%EMULATOR_TEST-EMU% %ACTION%=android.intent.action.VIEW %DATA%=%ROMSAF%");
