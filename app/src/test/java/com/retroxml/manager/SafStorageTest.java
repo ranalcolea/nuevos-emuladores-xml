@@ -114,6 +114,49 @@ public class SafStorageTest {
     @Test public void verifiedCommitAndExactBackup()throws Exception{
         provider.seed();File backup=storage.commit(child,OLD,NEXT);assertTrue(storage.same(OLD,Storage.readZipUnchecked(new FileInputStream(backup))));assertTrue(storage.same(NEXT,storage.load(child)));assertFalse(storage.pending());
     }
+    private Uri selectedDocument(String name){return DocumentsContract.buildDocumentUri(AUTH,provider.file(CHILD,name).id);}
+    @Test public void sameSelectedDocumentCannotRepresentBothOriginalXmlFiles()throws Exception{
+        provider.seed();Uri rules=selectedDocument(Config.RULES);
+        Uri treeAlias=DocumentsContract.buildDocumentUriUsingTree(root,provider.file(CHILD,Config.RULES).id);
+        try{storage.loadDocuments(rules,treeAlias);fail();}catch(IOException expected){
+            assertTrue(expected.getMessage().contains("distintos"));
+        }
+        try{storage.commitDocuments(rules,treeAlias,OLD,NEXT);fail();}catch(IOException expected){}
+        assertEquals(0,provider.writes);assertFalse(storage.pending());
+    }
+    @Test public void selectedOriginalDocumentsCanBeSavedDirectlyWithVerifiedBackup()throws Exception{
+        provider.seed();Uri rules=selectedDocument(Config.RULES),systems=selectedDocument(Config.SYSTEMS);
+        File backup=storage.commitDocuments(rules,systems,OLD,NEXT);
+        assertTrue(storage.same(OLD,Storage.readZipUnchecked(new FileInputStream(backup))));
+        assertTrue(storage.same(NEXT,storage.loadDocuments(rules,systems)));
+        assertEquals(2,provider.writes);assertFalse(storage.pending());
+    }
+    @Test public void selectedOriginalConflictDoesNotWriteEitherFile()throws Exception{
+        provider.seed();Uri rules=selectedDocument(Config.RULES),systems=selectedDocument(Config.SYSTEMS);
+        provider.replace(CHILD,Config.SYSTEMS,EXTERNAL);
+        try{storage.commitDocuments(rules,systems,OLD,NEXT);fail();}catch(IOException expected){
+            assertTrue(expected.getMessage().contains("cambiado"));
+        }
+        assertEquals(0,provider.writes);assertEquals(OLD.rules,provider.value(CHILD,Config.RULES));
+        assertEquals(EXTERNAL,provider.value(CHILD,Config.SYSTEMS));assertFalse(storage.pending());
+    }
+    @Test public void selectedOriginalPartialWriteRollsBackOnlyTheAttemptedFile()throws Exception{
+        provider.seed();Uri rules=selectedDocument(Config.RULES),systems=selectedDocument(Config.SYSTEMS);
+        provider.partialRulesFailure=true;
+        try{storage.commitDocuments(rules,systems,OLD,NEXT);fail();}catch(IOException expected){}
+        assertEquals(OLD.rules,provider.value(CHILD,Config.RULES));
+        assertEquals(EXTERNAL,provider.value(CHILD,Config.SYSTEMS));
+        assertFalse(storage.pending());
+    }
+    @Test public void selectedOriginalsJournalCanRecoverAfterInterruptedWrite()throws Exception{
+        provider.seed();Uri rules=selectedDocument(Config.RULES),systems=selectedDocument(Config.SYSTEMS);
+        File backup=storage.snapshot(OLD);try(FileOutputStream out=new FileOutputStream(new File(storage.state,"pending-next.zip"))){Storage.writeZip(NEXT,out);}
+        org.json.JSONObject j=new org.json.JSONObject();j.put("version",3);j.put("direct",true);j.put("backup",backup.getName());j.put("rules",rules.toString());j.put("systems",systems.toString());j.put("touched",1);
+        storage.textFile(new File(storage.state,"pending.txt"),j.toString());
+        provider.replace(CHILD,Config.RULES,NEXT.rules);
+        assertTrue(storage.pendingIsDirect());assertEquals(rules,storage.recover());
+        assertTrue(storage.same(OLD,storage.loadDocuments(rules,systems)));assertFalse(storage.pending());
+    }
     @Test public void conflictBeforeCommitDoesNotWriteAnything()throws Exception{
         provider.seed();provider.replace(CHILD,Config.SYSTEMS,EXTERNAL);
         try{storage.commit(child,OLD,NEXT);fail();}catch(IOException expected){}
@@ -429,6 +472,32 @@ public class SafStorageTest {
         assertNotNull(named(a.getWindow().getDecorView(),labels.get(first.getName())));assertNotNull(named(a.getWindow().getDecorView(),labels.get(second.getName())));
     }
 
+    @Test public void separateXmlPickersRequestPersistableReadWriteAccess(){
+        int read=Intent.FLAG_GRANT_READ_URI_PERMISSION,write=Intent.FLAG_GRANT_WRITE_URI_PERMISSION,persistable=Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION;
+        Intent rules=MainActivity.documentPickerIntent(14,"*/*");
+        Intent systems=MainActivity.documentPickerIntent(15,"*/*");
+        for(Intent picker:Arrays.asList(rules,systems)){
+            assertEquals(Intent.ACTION_OPEN_DOCUMENT,picker.getAction());
+            assertTrue((picker.getFlags()&read)!=0);
+            assertTrue((picker.getFlags()&write)!=0);
+            assertTrue((picker.getFlags()&persistable)!=0);
+        }
+    }
+    @Test public void persistableGrantUsesReturnedReadWriteBitsWithoutRequiringPersistableMarker(){
+        int read=Intent.FLAG_GRANT_READ_URI_PERMISSION,write=Intent.FLAG_GRANT_WRITE_URI_PERMISSION,persistable=Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION;
+        assertEquals(read|write,MainActivity.persistableModeFlags(read|write));
+        assertEquals(read|write,MainActivity.persistableModeFlags(read|write|persistable));
+        assertEquals(read,MainActivity.persistableModeFlags(read));
+    }
+    @Test public void persistedGrantRecognizesEquivalentTreeAndDocumentUris()throws Exception{
+        provider.seed();
+        String id=provider.file(CHILD,Config.RULES).id;
+        Uri plain=DocumentsContract.buildDocumentUri(AUTH,id);
+        Uri tree=DocumentsContract.buildDocumentUriUsingTree(root,id);
+        assertTrue(MainActivity.sameGrantedDocumentUri(plain,tree));
+        assertTrue(MainActivity.sameGrantedDocumentUri(tree,plain));
+        assertFalse(MainActivity.sameGrantedDocumentUri(plain,selectedDocument(Config.SYSTEMS)));
+    }
     @Test public void twoSeparateXmlFilesOpenAsExactDraftWithoutWritingOriginals()throws Exception{
         provider.seed();Doc rules=provider.addFile(ROOT,"mis-reglas.xml",NEXT.rules),systems=provider.addFile(ROOT,"mis-sistemas.xml",NEXT.systems);
         MainActivity a=Robolectric.buildActivity(MainActivity.class).setup().get();

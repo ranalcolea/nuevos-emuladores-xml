@@ -74,6 +74,11 @@ public final class Storage {
     }
     private Config loadPair(Uri[] u)throws Exception{return new Config(Config.decode(readBytes(u[0])),Config.decode(readBytes(u[1])));}
     public Config load(Uri dir)throws Exception{return loadPair(pairUris(dir));}
+    /** Reads the exact two documents selected with ACTION_OPEN_DOCUMENT. */
+    public Config loadDocuments(Uri rules,Uri systems)throws Exception{
+        if(rules==null||systems==null||sameDocument(rules,systems))throw new IOException("Selecciona dos archivos XML originales distintos.");
+        return loadPair(new Uri[]{rules,systems});
+    }
     public int present(Uri dir)throws Exception{return (child(dir,Config.RULES)==null?0:1)+(child(dir,Config.SYSTEMS)==null?0:1);}
     private static final String[] NAMES={Config.RULES,Config.SYSTEMS};
     public synchronized Config initialize(Uri tree,Config c)throws Exception{
@@ -150,6 +155,27 @@ public final class Storage {
         checkIdentities(pairUris(tree),documents);
         if(!same(loadPair(documents),expected))throw new IOException("Los archivos cambiaron externamente. Recarga antes de guardar.");
     }
+    private void checkCurrentDocuments(Uri[] documents,Config expected)throws Exception{
+        if(documents[0]==null||documents[1]==null||documents[0].equals(documents[1]))throw new IOException("Los dos documentos originales ya no están disponibles.");
+        if(!same(loadPair(documents),expected))throw new IOException("Los XML seleccionados han cambiado fuera de RetroXML. Ábrelos de nuevo antes de guardar.");
+    }
+    private void journalDocuments(Uri[] documents,File backup,int touched)throws Exception{
+        org.json.JSONObject j=new org.json.JSONObject();
+        j.put("version",3);j.put("direct",true);j.put("backup",backup.getName());j.put("rules",documents[0].toString());j.put("systems",documents[1].toString());j.put("touched",touched);
+        textFile(journalFile(),j.toString());
+    }
+    private void rollbackDocuments(Uri[] documents,Config old,Config next,int touched)throws Exception{
+        if(touched==0)return;
+        List<String> conflicts=new ArrayList<>();
+        for(int i=0;i<2;i++)if((touched&(1<<i))!=0)try{
+            byte[] current=readBytes(documents[i]),original=value(old,i).getBytes(StandardCharsets.UTF_8),intended=value(next,i).getBytes(StandardCharsets.UTF_8);
+            if(Arrays.equals(current,original))continue;
+            if(!prefix(current,intended))throw new IOException("El archivo cambió después de la escritura. Se conservó su contenido y la copia anterior.");
+            writeUri(documents[i],value(old,i));
+            if(!Arrays.equals(readBytes(documents[i]),original))throw new IOException("No se verificó la recuperación del XML");
+        }catch(Exception e){conflicts.add(NAMES[i]+": "+e.getMessage());}
+        if(!conflicts.isEmpty())throw new IOException(String.join(" / ",conflicts));
+    }
     private File journalFile(){return new File(state,"pending.txt");}
     private File intendedFile(){return new File(state,"pending-next.zip");}
     private static String value(Config c,int index){return index==0?c.rules:c.systems;}
@@ -214,10 +240,43 @@ public final class Storage {
         // If recording completion fails, don't roll back a pair already verified as saved.
         finishJournal();return backup;
     }
+    /** Saves back to the exact XML document URIs selected by the user. */
+    public synchronized File commitDocuments(Uri rules,Uri systems,Config expected,Config next)throws Exception{
+        if(pending())throw new IOException("Recupera antes la operación pendiente.");
+        if(rules==null||systems==null||sameDocument(rules,systems))throw new IOException("Los XML originales seleccionados deben ser dos documentos distintos.");
+        Config now=loadDocuments(rules,systems);
+        if(!same(now,expected))throw new IOException("Los XML seleccionados han cambiado desde que los abriste. Vuelve a abrirlos para no sobrescribir cambios externos.");
+        if(!next.validate().ok())throw new IOException(next.validate().detail());
+        File backup=newBackup(now);Uri[] documents={rules,systems};writeIntended(next);int touched=0;journalDocuments(documents,backup,touched);
+        try{
+            checkCurrentDocuments(documents,now);
+            if(!now.rules.equals(next.rules)){
+                journalDocuments(documents,backup,touched|1);touched|=1;writeUri(documents[0],next.rules);
+                checkCurrentDocuments(documents,new Config(next.rules,now.systems));
+            }
+            if(!now.systems.equals(next.systems)){
+                checkCurrentDocuments(documents,new Config(next.rules,now.systems));
+                journalDocuments(documents,backup,touched|2);touched|=2;writeUri(documents[1],next.systems);
+            }
+            checkCurrentDocuments(documents,next);
+        }catch(Exception e){
+            String status;
+            try{rollbackDocuments(documents,now,next,touched);finishJournal();status="Se restauraron solo los XML modificados por esta operación.";}
+            catch(Exception recovery){status="Recuperación pendiente: "+recovery.getMessage()+". Se conserva la copia anterior y no se fuerza la escritura.";}
+            throw new IOException("No se guardaron los XML seleccionados. "+e.getMessage()+" "+status+" Copia: "+backup.getName(),e);
+        }
+        finishJournal();return backup;
+    }
     boolean pendingIsLegacy()throws Exception{return !readFile(journalFile()).trim().startsWith("{");}
+    boolean pendingIsDirect()throws Exception{
+        String raw=readFile(journalFile());
+        return raw.trim().startsWith("{")&&new org.json.JSONObject(raw).optBoolean("direct",false);
+    }
     Uri pendingTarget()throws Exception{
         String raw=readFile(journalFile());
-        return Uri.parse(raw.trim().startsWith("{")?new org.json.JSONObject(raw).getString("tree"):raw.split("\n",2)[0]);
+        if(!raw.trim().startsWith("{"))return Uri.parse(raw.split("\n",2)[0]);
+        org.json.JSONObject j=new org.json.JSONObject(raw);
+        return Uri.parse(j.optBoolean("direct",false)?j.getString("rules"):j.getString("tree"));
     }
     public synchronized Uri recover()throws Exception{
         String raw=readFile(journalFile());
@@ -231,11 +290,18 @@ public final class Storage {
             checkCurrent(tree,docs,old);finishJournal();return tree;
         }
         org.json.JSONObject j=new org.json.JSONObject(raw);
-        if(j.getInt("version")!=2)throw new IOException("Registro no válido");
+        int version=j.getInt("version");if(version!=2&&version!=3)throw new IOException("Registro no válido");
         String name=j.getString("backup");if(!name.matches("[0-9]+-[0-9a-f]{6}\\.zip"))throw new IOException("Registro no válido");
-        Uri tree=Uri.parse(j.getString("tree"));Uri[] docs={Uri.parse(j.getString("rules")),Uri.parse(j.getString("systems"))};
+        Uri[] docs={Uri.parse(j.getString("rules")),Uri.parse(j.getString("systems"))};
         int touched=j.getInt("touched");if(touched<0||touched>3)throw new IOException("Registro no válido");
         Config old=readZipUnchecked(new FileInputStream(new File(backups,name))),next=readZipUnchecked(new FileInputStream(intendedFile()));
+        if(version==3&&j.optBoolean("direct",false)){
+            boolean alreadySaved=false;try{alreadySaved=same(loadPair(docs),next);}catch(Exception ignored){}
+            if(!alreadySaved)rollbackDocuments(docs,old,next,touched);
+            finishJournal();return docs[0];
+        }
+        if(version!=2)throw new IOException("Registro no válido");
+        Uri tree=Uri.parse(j.getString("tree"));
         boolean alreadySaved=false;try{checkIdentities(pairUris(tree),docs);alreadySaved=same(loadPair(docs),next);}catch(Exception ignored){}
         if(!alreadySaved)rollback(tree,docs,old,next,touched);
         finishJournal();return tree;

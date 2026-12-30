@@ -20,7 +20,7 @@ public class MainActivity extends Activity {
     private static final int BG=0xff0b0d1c,CARD=0xff151a30,TEAL=0xff4cf9cc,PINK=0xffea60c6,GOLD=0xfff4d268,TEXT=0xfff1f3fc,MUTED=0xffa4afce;
     private static final int FOLDER=10,IMPORT=11,EXPORT=12,ROM=13,IMPORT_RULES=14,IMPORT_SYSTEMS=15,IMPORT_SOURCE_ZIP=16,IMPORT_SOURCE_RULES=17,IMPORT_SOURCE_SYSTEMS=18;
     private LinearLayout root,body,bar; private ScrollView scroll;
-    private Config work,base;private boolean choosingSystems,saveFolderPending,choosingSystemSource;private Uri directory,testRom;private String folderLabel="";private Storage storage;private Detector detector;
+    private Config work,base;private boolean choosingSystems,saveFolderPending,choosingSystemSource;private Uri directory,testRom,selectedRulesUri,selectedSystemsUri,pendingPersonalRulesUri;private String folderLabel="";private Storage storage;private Detector detector;
     private String pendingExportName="",pendingExportHash="";private Bundle pendingRomWizard,pendingLaunchWizard;private AlertDialog launchDialog;private Detector.App currentApp;private Detector.Candidate currentCandidate;
     private String currentPage="Inicio",testState="Pendiente · no probado",testRomDisplay="";
     private EditText ruleField,labelField,cmdField,rawPath;private TextView testLabel;
@@ -32,6 +32,10 @@ public class MainActivity extends Activity {
     @Override public void onCreate(Bundle state){super.onCreate(state);storage=new Storage(this);detector=new Detector(this);
         try{
             String folder=getPreferences(0).getString("folder","");
+            String savedRules=getPreferences(0).getString("selectedRulesUri","");
+            String savedSystems=getPreferences(0).getString("selectedSystemsUri","");
+            String pendingRulesUri=getPreferences(0).getString("pendingPersonalRulesUri","");
+            if(!pendingRulesUri.isEmpty())pendingPersonalRulesUri=Uri.parse(pendingRulesUri);
             if(!folder.isEmpty()){
                 directory=Uri.parse(folder);folderLabel=getPreferences(0).getString("folderLabel",Storage.folderDescription(directory));
                 try{
@@ -40,6 +44,14 @@ public class MainActivity extends Activity {
                     if(!expected.isEmpty()&&!expected.equals(baseHash(base)))base=null;
                 }catch(Exception e){base=null;}
             }
+            if(!savedRules.isEmpty()&&!savedSystems.isEmpty())try{
+                Uri rules=Uri.parse(savedRules),systems=Uri.parse(savedSystems);
+                if(hasPersistedWritePermission(rules)&&hasPersistedWritePermission(systems)){
+                    selectedRulesUri=rules;selectedSystemsUri=systems;directory=null;
+                    folderLabel=getPreferences(0).getString("selectedOriginalsLabel","XML seleccionados");
+                    base=readLocal("base.zip");
+                }else clearSelectedOriginals();
+            }catch(Exception ignored){clearSelectedOriginals();}
             try{work=Storage.readZipUnchecked(new FileInputStream(new File(getFilesDir(),"draft.zip")));activeSource="Borrador recuperado";}catch(Exception e){
                 if(directory!=null){try{work=storage.load(directory);base=work;saveLocal("base.zip",base);rememberFolder(directory,folderLabel,base);activeSource="Carpeta ES-DE";}catch(Exception ignored){base=null;}}
                 if(work==null)work=new Config(Config.read(getAssets().open("catalog/es_find_rules.xml")),Config.read(getAssets().open("catalog/es_systems.xml")));
@@ -122,7 +134,7 @@ public class MainActivity extends Activity {
         root.setOnApplyWindowInsetsListener((v,in)->{v.setPadding(0,in.getSystemWindowInsetTop(),0,in.getSystemWindowInsetBottom());return in;});
         LinearLayout banner=new LinearLayout(this);banner.setGravity(Gravity.CENTER_VERTICAL);banner.setPadding(dp(16),dp(12),dp(16),dp(12));banner.setBackground(box(0xff171831,0,0));root.addView(banner,new LinearLayout.LayoutParams(-1,-2));
         ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.esde_logo);logo.setContentDescription("Logo ES-DE");banner.addView(logo,new LinearLayout.LayoutParams(dp(54),dp(54)));
-        LinearLayout title=new LinearLayout(this);title.setOrientation(1);title.setPadding(dp(12),0,0,0);title.addView(text("RETRO XML",24,PINK,true));title.addView(text("ES-DE · 1.21",12,TEAL,true));banner.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        LinearLayout title=new LinearLayout(this);title.setOrientation(1);title.setPadding(dp(12),0,0,0);title.addView(text("RETRO XML",24,PINK,true));title.addView(text("ES-DE · 1.23",12,TEAL,true));banner.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         bar=new LinearLayout(this);bar.setPadding(dp(7),dp(7),dp(7),dp(7));
         for(String p:new String[]{"Inicio","Detectar","Editar","Copias"}){TextView b=text(p.equals("Detectar")?"Emuladores":p,12,p.equals(page)?TEAL:MUTED,true);b.setGravity(Gravity.CENTER);b.setMinHeight(dp(45));b.setBackground(box(p.equals(page)?0xff24354b:CARD,p.equals(page)?TEAL:0xff35405e,7));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(45),1);lp.setMargins(dp(2),0,dp(2),0);bar.addView(b,lp);b.setOnClickListener(v->navigate(p));}
         root.addView(bar,new LinearLayout.LayoutParams(-1,-2));scroll=new ScrollView(this);scroll.setFillViewport(true);body=new LinearLayout(this);body.setOrientation(1);body.setPadding(dp(15),dp(10),dp(15),dp(24));scroll.addView(body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));setContentView(root);root.requestApplyInsets();
@@ -137,6 +149,10 @@ public class MainActivity extends Activity {
         String status;
         if(storage.pending())status="Hay una escritura interrumpida. Recupérala antes de guardar.";
         else if(!report.ok())status="Corrige los errores antes de guardar en ES-DE.";
+        else if(hasSelectedOriginals()&&!selectedOriginalsWritable())status="Android no concedió escritura persistente a los XML seleccionados. Elige la carpeta para guardar.";
+        else if(hasSelectedOriginals()&&base==null)status="Vuelve a abrir los XML seleccionados antes de guardar.";
+        else if(hasSelectedOriginals()&&storage.same(base,work))status="Sin cambios pendientes";
+        else if(hasSelectedOriginals())status="Cambios pendientes de guardar en "+folderLabel;
         else if(directory==null)status="Sin carpeta vinculada. Al guardar, elige ES-DE/custom_systems.";
         else if(base==null)status="Vuelve a elegir la carpeta para guardar sin descartar los cambios.";
         else if(storage.same(base,work))status="Sin cambios pendientes";
@@ -146,15 +162,17 @@ public class MainActivity extends Activity {
     }
     private void requestSave(){
         if(storage.pending()){recover();return;}
+        if(hasSelectedOriginals()&&selectedOriginalsWritable()&&base!=null){saveToSelectedDocuments();return;}
         if(directory==null || base==null)chooseSaveFolder();
         else saveToFolder();
     }
     private void homePage(){
         heading("Tu configuración ES-DE","Elige la carpeta, añade emuladores y guarda los cambios.");
         LinearLayout c=card(body);
-        c.addView(text(directory==null?"1. Conecta ES-DE":"Carpeta conectada",17,TEAL,true));
-        c.addView(text(directory==null?"Selecciona ES-DE/custom_systems.":"Destino: "+folderLabel+"\nTus archivos originales se conservan hasta guardar.",13,MUTED,false));
-        button(c,directory==null?"Elegir carpeta ES-DE":"Cambiar carpeta ES-DE",TEAL,this::chooseFolder);
+        boolean linked=hasSelectedOriginals()&&selectedOriginalsWritable();
+        c.addView(text(linked?"XML originales conectados":directory==null?"1. Conecta ES-DE":"Carpeta conectada",17,TEAL,true));
+        c.addView(text(linked?"Destino: "+folderLabel+"\nSe guardará sobre estos dos archivos solo al confirmar.":directory==null?"Selecciona ES-DE/custom_systems.":"Destino: "+folderLabel+"\nTus archivos originales se conservan hasta guardar.",13,MUTED,false));
+        button(c,linked?"Cambiar destino ES-DE":directory==null?"Elegir carpeta ES-DE":"Cambiar carpeta ES-DE",TEAL,this::chooseFolder);
         if(work!=null){
             Config.Report r=work.validate();
             c.addView(text(r.ok()?r.summary():"Hay errores en los XML. Revisa Editar → Herramientas.",13,r.ok()?MUTED:GOLD,false));
@@ -349,6 +367,7 @@ public class MainActivity extends Activity {
         async("Leyendo XML",()->storage.load(uri),c->{
             if(saving){
                 // Attach the selected destination as the base, without replacing the open draft.
+                clearSelectedOriginals();
                 saveLocal("base.zip",c);saveLocal("draft.zip",work);rememberFolder(uri,info.description,c);
                 base=c;directory=uri;folderLabel=info.description;
                 render("Editar");
@@ -361,6 +380,7 @@ public class MainActivity extends Activity {
     }
     private void bindFolder(Uri uri,String description,Config c)throws Exception{
         // Record the base identity only after both local files were saved.
+        clearSelectedOriginals();
         saveLocal("base.zip",c);saveLocal("draft.zip",c);rememberFolder(uri,description,c);
         directory=uri;folderLabel=description;base=c;work=c;activeSource="Carpeta ES-DE";
         if(c.validate().ok()&&c.emptySystems()>0)draft(c,"Bloques vacíos limpiados en el borrador");
@@ -1471,10 +1491,97 @@ public class MainActivity extends Activity {
             else{saveLocal("draft.zip",copy);work=copy;activeSource="Copia recuperada · pendiente de reparar";render("Editar");msg("Corrige los XML antes de guardar en ES-DE.");}
         }catch(Exception e){error(e);}
     }
-    private void recover(){
-        try{Uri pending=storage.pendingTarget();String warning=storage.pendingIsLegacy()?"\nRegistro de una versión anterior: se hará una copia de los XML actuales antes de restaurar los dos archivos.":"\nSe comprobará si la escritura terminó o se recuperarán los archivos que se modificaron. No se forzarán cambios externos inesperados.";confirm("Recuperar operación anterior","Destino: "+Storage.folderDescription(pending)+warning,()->async("Recuperando",storage::recover,this::loadFolder));}catch(Exception e){error(e);}
+    static boolean sameGrantedDocumentUri(Uri granted,Uri requested){
+        if(granted==null||requested==null)return false;
+        if(granted.equals(requested))return true;
+        try{return Storage.sameDocument(granted,requested);}catch(RuntimeException ignored){return false;}
     }
-    private void pick(int code,String type){Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType(type).addCategory(Intent.CATEGORY_OPENABLE);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);startActivityForResult(i,code);}
+    static int persistableModeFlags(int resultFlags){
+        return resultFlags&(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+    }
+    private boolean hasPersistedWritePermission(Uri uri){
+        if(uri==null)return false;
+        for(android.content.UriPermission permission:getContentResolver().getPersistedUriPermissions())
+            if(sameGrantedDocumentUri(permission.getUri(),uri)&&permission.isReadPermission()&&permission.isWritePermission())return true;
+        return false;
+    }
+    private boolean hasSelectedOriginals(){return selectedRulesUri!=null&&selectedSystemsUri!=null;}
+    private boolean selectedOriginalsWritable(){return hasPersistedWritePermission(selectedRulesUri)&&hasPersistedWritePermission(selectedSystemsUri);}
+    private void persistDocumentGrant(Uri uri,Intent data){
+        // ACTION_OPEN_DOCUMENT may return the granted READ/WRITE bits without echoing
+        // FLAG_GRANT_PERSISTABLE_URI_PERMISSION. The resolver is the authority on whether
+        // the grant can actually be persisted, so attempt it and handle providers that refuse.
+        int flags=persistableModeFlags(data.getFlags());
+        if(flags!=0)try{getContentResolver().takePersistableUriPermission(uri,flags);}
+        catch(RuntimeException ignored){/* Non-persistable providers remain a local-draft fallback. */}
+    }
+    private String selectedDocumentName(Uri uri,String fallback){
+        try(Cursor cursor=getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){
+            if(cursor!=null&&cursor.moveToFirst()){String name=cursor.getString(0);if(name!=null&&!name.trim().isEmpty())return name;}
+        }catch(Exception ignored){}
+        return fallback;
+    }
+    private void clearSelectedOriginals(){
+        selectedRulesUri=null;selectedSystemsUri=null;
+        getPreferences(0).edit().remove("selectedRulesUri").remove("selectedSystemsUri").remove("selectedOriginalsLabel").commit();
+    }
+    private void clearFolderBinding(){
+        directory=null;base=null;folderLabel="";
+        getPreferences(0).edit().remove("folder").remove("folderLabel").remove("baseHash").commit();
+        new File(getFilesDir(),"base.zip").delete();
+    }
+    private void clearPendingPersonalRules(){
+        pendingPersonalRulesUri=null;pendingRules().delete();
+        getPreferences(0).edit().remove("pendingPersonalRulesUri").commit();
+    }
+    private void bindSelectedDocuments(Uri rules,Uri systems,Config c)throws Exception{
+        if(rules==null||systems==null||Storage.sameDocument(rules,systems))throw new IOException("Selecciona dos documentos distintos: es_find_rules.xml y es_systems.xml.");
+        clearSelectedOriginals();clearFolderBinding();
+        String label=selectedDocumentName(rules,"es_find_rules.xml")+" + "+selectedDocumentName(systems,"es_systems.xml");
+        saveLocal("base.zip",c);saveLocal("draft.zip",c);
+        if(!getPreferences(0).edit().putString("selectedRulesUri",rules.toString()).putString("selectedSystemsUri",systems.toString()).putString("selectedOriginalsLabel",label).commit())
+            throw new IOException("No se pudo recordar el acceso a los XML originales.");
+        selectedRulesUri=rules;selectedSystemsUri=systems;base=c;work=c;directory=null;folderLabel=label;activeSource="XML originales seleccionados";
+        render("Editar");
+    }
+    private void saveToSelectedDocuments(){
+        if(storage.pending()){recover();return;}
+        if(!selectedOriginalsWritable()){msg("El proveedor de archivos no concedió acceso permanente de escritura a los dos XML. Vuelve a seleccionarlos o elige su carpeta ES-DE; el borrador local se conserva.");return;}
+        if(base==null){msg("Vuelve a abrir los dos XML originales antes de guardar.");return;}
+        if(!work.validate().ok()){render("Editar");validationMenu();return;}
+        Uri rules=selectedRulesUri,systems=selectedSystemsUri;Config from=base,to=work;String destination=folderLabel;
+        if(storage.same(from,to)){
+            async("Verificando los originales",()->storage.loadDocuments(rules,systems),current->{
+                if(!storage.same(current,to))throw new IOException("Los XML seleccionados han cambiado fuera de RetroXML. Ábrelos de nuevo antes de continuar.");
+                info("Sin cambios pendientes","Los dos archivos originales ya contienen este borrador.");
+            });return;
+        }
+        confirm("Guardar en los XML seleccionados","Destino: "+destination+"\nSe comprobará que ninguno haya cambiado y se guardará una copia de seguridad antes de escribir los dos originales.\n\n"+to.validate().summary(),()->async("Guardando XML originales",()->storage.commitDocuments(rules,systems,from,to),backup->{
+            try{saveLocal("base.zip",to);saveLocal("draft.zip",to);base=to;}
+            catch(Exception e){base=null;render("Inicio");throw new IOException("Los XML originales se guardaron y verificaron, pero no se actualizó el vínculo local. Vuelve a abrir los originales antes de otro cambio.",e);}
+            activeSource="Guardado en XML originales";render("Inicio");
+            info("Configuración guardada","Se actualizaron los dos archivos seleccionados. Copia de seguridad: "+backup.getName()+". Reinicia ES-DE para cargar los cambios.");
+        }));
+    }
+    private void refreshSelectedOriginals(){
+        if(!hasSelectedOriginals()){render("Inicio");return;}
+        async("Comprobando XML seleccionados",()->storage.loadDocuments(selectedRulesUri,selectedSystemsUri),current->{
+            saveLocal("base.zip",current);base=current;
+            render("Inicio");
+            if(storage.same(current,work))msg("La escritura ya estaba completa.");
+            else msg("Se recuperó el estado anterior. El borrador pendiente se conserva sin sobrescribir los originales.");
+        });
+    }
+    private void recover(){
+        try{boolean direct=storage.pendingIsDirect();Uri pending=storage.pendingTarget();String destination=direct?"los dos XML seleccionados":Storage.folderDescription(pending);String warning=storage.pendingIsLegacy()?"\nRegistro de una versión anterior: se hará una copia de los XML actuales antes de restaurar los dos archivos.":"\nSe comprobará si la escritura terminó o se recuperarán los archivos que se modificaron. No se forzarán cambios externos inesperados.";confirm("Recuperar operación anterior","Destino: "+destination+warning,()->async("Recuperando",storage::recover,result->{if(direct)refreshSelectedOriginals();else loadFolder(result);}));}catch(Exception e){error(e);}
+    }
+    static Intent documentPickerIntent(int code,String type){
+        Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType(type).addCategory(Intent.CATEGORY_OPENABLE);
+        if(code==IMPORT_RULES||code==IMPORT_SYSTEMS)i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        else i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        return i;
+    }
+    private void pick(int code,String type){startActivityForResult(documentPickerIntent(code,type),code);}
     private void exportConfig(Config c){async("Preparando ZIP",()->storage.snapshot(c),this::exportBackup);}
     private void exportBackup(File f){
         try{
@@ -1529,11 +1636,20 @@ public class MainActivity extends Activity {
         editGuard=()->true;button(body,"Cancelar",MUTED,()->navigate("Inicio"));
     }
     private void download(SourceSpec spec,String token){async("Descargando configuración",()->spec.download(token),this::offerImport);}
-    private void offerPersonalImport(Config c)throws Exception{
+    private void offerPersonalImport(Config c,Uri rules,Uri systems,boolean writable)throws Exception{
         if(!c.validate().ok()){offerImport(c);return;}
-        new AlertDialog.Builder(this).setTitle("Abrir mis XML").setMessage(c.validate().summary()+"\nSe conservará una copia del borrador anterior. Los archivos seleccionados no serán modificados.")
-            .setPositiveButton("Abrir mis XML",(d,w)->{try{storage.snapshot(work);draft(c,"Mis XML");render("Editar");}catch(Exception e){error(e);}})
-            .setNegativeButton("Cancelar",null).show();
+        new AlertDialog.Builder(this).setTitle("Abrir mis XML").setMessage(c.validate().summary()+"\nSe conservará una copia del borrador anterior. Los originales no cambiarán hasta que confirmes Guardar cambios."+ (writable?"\n\nLa app ha obtenido permiso persistente de escritura para ambos archivos.":"\n\nAviso: Android no ha concedido escritura persistente a ambos archivos. Se abrirán como borrador local; para escribir en ES-DE tendrás que seleccionar su carpeta."))
+            .setPositiveButton("Abrir mis XML",(d,w)->{try{
+                storage.snapshot(work);
+                if(rules!=null&&systems!=null&&writable){
+                    bindSelectedDocuments(rules,systems,c);
+                    msg("XML originales vinculados. Los cambios se escribirán ahí solo cuando confirmes Guardar cambios.");
+                }else{
+                    clearSelectedOriginals();clearFolderBinding();saveLocal("draft.zip",c);work=c;base=null;directory=null;folderLabel="";activeSource="Mis XML (borrador local)";render("Editar");
+                    if(rules!=null&&systems!=null)msg("Android no concedió escritura persistente a ambos originales. Se guardó el borrador local; selecciona la carpeta ES-DE para escribirlo.");
+                }
+            }catch(Exception e){error(e);}})
+            .setNegativeButton("Cancelar",(d,w)->clearPendingPersonalRules()).setOnCancelListener(d->clearPendingPersonalRules()).show();
     }
     private void offerImport(Config c)throws Exception{
         Config.Report imported=c.validate();
@@ -1564,7 +1680,7 @@ public class MainActivity extends Activity {
         }
         choices.show();
     }
-    @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request==EXPORT){completeExport(result,data);return;}if(request==ROM){completeRomPicker(result,data);return;}if(result!=RESULT_OK||data==null||data.getData()==null){if(request==IMPORT_RULES||request==IMPORT_SYSTEMS){choosingSystems=false;pendingRules().delete();}if(request==IMPORT_SOURCE_RULES||request==IMPORT_SOURCE_SYSTEMS){choosingSystemSource=false;pendingExternalRules().delete();}if(request==FOLDER)saveFolderPending=false;return;}Uri u=data.getData();
+    @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request==EXPORT){completeExport(result,data);return;}if(request==ROM){completeRomPicker(result,data);return;}if(result!=RESULT_OK||data==null||data.getData()==null){if(request==IMPORT_RULES||request==IMPORT_SYSTEMS){choosingSystems=false;pendingRules().delete();clearPendingPersonalRules();}if(request==IMPORT_SOURCE_RULES||request==IMPORT_SOURCE_SYSTEMS){choosingSystemSource=false;pendingExternalRules().delete();}if(request==FOLDER)saveFolderPending=false;return;}Uri u=data.getData();
         try{
             if(request==FOLDER){int flags=data.getFlags()&(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);getContentResolver().takePersistableUriPermission(u,flags);loadFolder(u);}
             else if(request==IMPORT)async("Leyendo ZIP",()->Storage.readZipUnchecked(getContentResolver().openInputStream(u)),this::offerImport);
@@ -1580,17 +1696,19 @@ public class MainActivity extends Activity {
                 choosingSystemSource=false;
                 async("Leyendo sistemas externos",()->{try{return new Config(Config.read(new FileInputStream(pendingExternalRules())),Config.read(getContentResolver().openInputStream(u)));}finally{pendingExternalRules().delete();}},this::chooseExternalSystems);
             }
-            else if(request==IMPORT_RULES)async("Leyendo reglas",()->Config.read(getContentResolver().openInputStream(u)),raw->{
+            else if(request==IMPORT_RULES){persistDocumentGrant(u,data);pendingPersonalRulesUri=u;getPreferences(0).edit().putString("pendingPersonalRulesUri",u.toString()).commit();async("Leyendo reglas",()->Config.read(getContentResolver().openInputStream(u)),raw->{
                 try(FileOutputStream out=new FileOutputStream(pendingRules())){out.write(raw.getBytes(java.nio.charset.StandardCharsets.UTF_8));}
                 choosingSystems=true;
                 new AlertDialog.Builder(this).setTitle("2 de 2 · es_systems.xml").setMessage("Ahora selecciona el archivo de sistemas.")
                     .setPositiveButton("Elegir sistemas",(d,w)->pick(IMPORT_SYSTEMS,"*/*"))
-                    .setNegativeButton("Cancelar",(d,w)->{choosingSystems=false;pendingRules().delete();}).setOnCancelListener(d->{choosingSystems=false;pendingRules().delete();}).show();
-            });
+                    .setNegativeButton("Cancelar",(d,w)->{choosingSystems=false;clearPendingPersonalRules();}).setOnCancelListener(d->{choosingSystems=false;clearPendingPersonalRules();}).show();
+            });}
             else if(request==IMPORT_SYSTEMS){
                 if(!choosingSystems||!pendingRules().isFile())throw new IOException("Vuelve a elegir los dos XML.");
-                choosingSystems=false;
-                async("Leyendo sistemas",()->{try{return new Config(Config.read(new FileInputStream(pendingRules())),Config.read(getContentResolver().openInputStream(u)));}finally{pendingRules().delete();}},this::offerPersonalImport);
+                choosingSystems=false;persistDocumentGrant(u,data);
+                Uri rules=pendingPersonalRulesUri;
+                boolean writable=rules!=null&&hasPersistedWritePermission(rules)&&hasPersistedWritePermission(u);
+                async("Leyendo sistemas",()->{try{return new Config(Config.read(new FileInputStream(pendingRules())),Config.read(getContentResolver().openInputStream(u)));}finally{pendingRules().delete();}},c->{clearPendingPersonalRules();offerPersonalImport(c,rules,u,writable);});
             }
 
         }catch(Exception e){error(e);}
