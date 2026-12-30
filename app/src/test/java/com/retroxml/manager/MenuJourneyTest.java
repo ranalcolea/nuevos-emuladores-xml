@@ -18,6 +18,7 @@ public class MenuJourneyTest {
     View find(View v,String t){if(v instanceof TextView && ((TextView)v).getText().toString().equals(t))return v;if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++){View r=find(g.getChildAt(i),t);if(r!=null)return r;}}return null;}
     View find(String t){return find(a.getWindow().getDecorView(),t);}
     void click(String s){View v=find(s);assertNotNull("Control no encontrado: "+s,v);v.performClick();}
+    boolean containsText(View v,String value){if(v instanceof TextView&&((TextView)v).getText().toString().contains(value))return true;if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++)if(containsText(g.getChildAt(i),value))return true;}return false;}
     void idle(){org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();}
     void has(String s){idle();assertNotNull(s,find(s));}
     EditText editor(View v){if(v instanceof EditText)return (EditText)v;if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++){EditText e=editor(g.getChildAt(i));if(e!=null)return e;}}return null;}
@@ -523,13 +524,13 @@ public class MenuJourneyTest {
         click("Editar");click("Ver mis consolas y sus emuladores");
         ListView list=widget(a.getWindow().getDecorView(),ListView.class);assertNotNull(list);assertEquals(1,list.getAdapter().getCount());
         list.performItemClick(list.getAdapter().getView(0,null,list),0,0);idle();
-        has("1. Fragmento XML de esta consola");has("<name>ps2</name>");has("2. Emuladores asociados");has("PCSX2");has("org.pcsx2/.MainActivity");
+        has("1. Fragmento XML de esta consola");assertTrue(containsText(a.getWindow().getDecorView(),"<name>ps2</name>"));has("2. Emuladores asociados");has("PCSX2");has("org.pcsx2/.MainActivity");
         has("3. Opciones para abrir los juegos");has("Editar este fragmento XML");
         click("Editar este fragmento XML");AlertDialog dialog=ShadowAlertDialog.getLatestAlertDialog();EditText xml=editor(dialog.getWindow().getDecorView());
         assertNotNull(xml);assertTrue(xml.getText().toString().contains("<name>ps2</name>"));
         xml.setText(xml.getText().toString().replace("<fullname>ps2</fullname>","<fullname>PlayStation 2</fullname>"));
         dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick();idle();
-        has("PlayStation 2");has("Guardar cambios");
+        has("PlayStation 2");has("3. Guardar cambios");
         Config saved=Storage.readZip(new java.io.FileInputStream(new java.io.File(a.getFilesDir(),"draft.zip")));
         assertEquals("PlayStation 2",saved.systemMetadata("ps2")[1]);
         assertEquals(1,saved.emulatorsForSystem("ps2").size());
