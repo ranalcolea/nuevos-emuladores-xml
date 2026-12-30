@@ -78,8 +78,11 @@ public class ConfigTest{
     String importedLaunchId=Config.firstRule(importedLaunch.substring(importedLaunch.indexOf('\n')+1));
     check(commandAdded.validate().ok()&&!importedLaunchId.equals("EXT_RULE")&&commandAdded.emulatorEntries().get(importedLaunchId).contains("com.remote.emu/.Main"),"Añade comando individual y remapea regla en conflicto");
     check(localParts.commandsFor("external-console").stream().noneMatch(x->x.contains("Abrir remoto"))&&localParts.emulatorEntries().get("EXT_RULE").contains("com.local.emu/.Main"),"Importación selectiva no muta configuración local original");
-    boolean labelConflict=false;try{commandAdded.importExternalCommandFrom(partSource,"external-console",0);}catch(java.io.IOException e){labelConflict=true;}
-    check(labelConflict,"No reemplaza un comando local con la misma etiqueta");
+    Config repeatedCommand=commandAdded.importExternalCommandFrom(partSource,"external-console",0);
+    check(repeatedCommand.systems.equals(commandAdded.systems)&&repeatedCommand.rules.equals(commandAdded.rules),"La misma opción ya importada no se duplica");
+    Config conflictSource=new Config(partRules,partSystems.replace("%ACTION%=android.intent.action.VIEW","%ACTION%=android.intent.action.MAIN"));
+    boolean labelConflict=false;try{commandAdded.importExternalCommandFrom(conflictSource,"external-console",0);}catch(java.io.IOException e){labelConflict=true;}
+    check(labelConflict,"No reemplaza una opción local con la misma etiqueta y otro comando");
     check(partSource.rules.equals(partRules)&&partSource.systems.equals(partSystems),"Los XML de origen permanecen intactos");
     SourceSpec gh=SourceSpec.github("Mi fuente","https://github.com/owner/repo","feature/branch","perfiles/saf");
     check(gh.isGitHub()&&gh.repo.equals("owner/repo")&&gh.ref.equals("feature/branch"),"Conectar repositorio y rama");
